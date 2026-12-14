@@ -37,7 +37,7 @@ func TestSVGDocument(t *testing.T) {
 		`<svg xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="g"/><symbol id="s"/></defs></svg></body></html>`
 	htmlDoc := `<!DOCTYPE html><body>` + svg + `<svg><defs><linearGradient id="g"/><symbol id="s"/></defs></svg>`
 	for name, doc := range map[string]string{"xhtml": xhtmlDoc, "html": htmlDoc} {
-		root, err := Parse([]byte(doc), "")
+		root, err := Parse([]byte(doc), "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

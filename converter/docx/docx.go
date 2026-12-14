@@ -28,6 +28,7 @@ import (
 	"github.com/shibukawa/bdf"
 	conv "github.com/shibukawa/bdf/converter"
 	"github.com/shibukawa/bdf/converter/internal/wordproc"
+	"github.com/shibukawa/bdf/converter/internal/wordproc/docxdraw"
 	"github.com/shibukawa/bdf/form/tag"
 	"github.com/shibukawa/bdf/image/imgconv"
 )
@@ -140,7 +141,7 @@ func Fill(r io.ReaderAt, size int64, t *TemplateData, opts *Options) (*Filled, e
 		d := wordproc.TemplateData(*t)
 		wt = &d
 	}
-	res, fields, err := wordproc.FillDOCX(r, size, wt, wo)
+	res, fields, err := wordproc.FillDOCX(r, size, wt, wo, docxdraw.New)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +166,7 @@ func Convert(r io.ReaderAt, size int64, opts *Options) (*Result, error) {
 		o := wordproc.Options(*opts)
 		wo = &o
 	}
-	res, err := wordproc.ConvertDOCX(r, size, wo)
+	res, err := wordproc.ConvertDOCX(r, size, wo, docxdraw.New)
 	if err != nil {
 		return nil, err
 	}

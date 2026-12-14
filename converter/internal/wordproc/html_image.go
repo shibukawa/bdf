@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/shibukawa/bdf"
-	"github.com/shibukawa/bdf/converter/internal/ooxml/drawingml"
+	"github.com/shibukawa/bdf/converter/internal/wordproc/drawing"
 	"github.com/shibukawa/bdf/image/imgconv"
 	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/webp"
@@ -64,7 +64,7 @@ func (r *htmlReader) picture(n *html.Node, css map[string]string, st *hstyle, im
 	w, h, fill := replacedSize(im.w, im.h, im.ratio, aw, ah)
 	w, h = math.Min(w, maxLength), math.Min(h, maxLength)
 	hash := im.hash
-	o := &inlineObj{w: w, h: h, alt: alt, fit: true, fill: fill, paint: func(e *emitter, box drawingml.Box) {
+	o := &inlineObj{w: w, h: h, alt: alt, fit: true, fill: fill, paint: func(e *emitter, box drawing.Box) {
 		e.cv.Obj.Image(e.cv.Image(hash), f32(box.X), f32(box.Y), f32(box.W), f32(box.H))
 	}}
 	float := css["float"]

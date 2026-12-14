@@ -4,18 +4,88 @@ package webdoc
 // golang.org/x/net/html/charset.DetermineEncoding finds it, with htmlro
 // reading the meta elements in place of that package's tokenizer, so that
 // the x/net/html tokenizer is not linked beside htmlro for this alone.
+//
+// The legacy encodings are the caller's to give (Charsets): the index of
+// golang.org/x/net/html/charset links every one of them (the tables of
+// Chinese, Japanese and Korean are some 550 KB), and EPUB, whose content
+// documents are UTF-8 or UTF-16, has no use for them.
 
 import (
 	"bytes"
+	"fmt"
+	"io"
 	"mime"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/shibukawa/bdf/encoding/htmlro"
-	"golang.org/x/net/html/charset"
 	"golang.org/x/text/encoding"
-	"golang.org/x/text/encoding/charmap"
+	"golang.org/x/text/encoding/unicode"
 )
+
+// Charsets looks up an encoding by a label of the Encoding Standard, as
+// golang.org/x/net/html/charset.Lookup does (which is one): the encoding
+// and its canonical name, or nil for a label it does not know. nil
+// Charsets know UTF-8, UTF-16 and windows-1252 (with its labels, among
+// them iso-8859-1 and us-ascii, as the standard has them) only.
+type Charsets func(label string) (e encoding.Encoding, name string)
+
+func (cs Charsets) lookup(label string) (encoding.Encoding, string) {
+	if cs != nil {
+		return cs(label)
+	}
+	return unicodeCharsets(label)
+}
+
+// unicodeCharsets are the encodings nil Charsets know.
+func unicodeCharsets(label string) (encoding.Encoding, string) {
+	switch strings.ToLower(strings.Trim(label, " \t\n\r\f")) {
+	case "unicode-1-1-utf-8", "unicode11utf8", "unicode20utf8", "utf-8", "utf8", "x-unicode20utf8":
+		return unicode.UTF8, "utf-8"
+	case "csunicode", "iso-10646-ucs-2", "ucs-2", "unicode", "unicodefeff", "utf-16", "utf-16le":
+		return unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM), "utf-16le"
+	case "unicodefffe", "utf-16be":
+		return unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM), "utf-16be"
+	case "ansi_x3.4-1968", "ascii", "cp1252", "cp819", "csisolatin1", "ibm819", "iso-8859-1", "iso-ir-100",
+		"iso8859-1", "iso88591", "iso_8859-1", "iso_8859-1:1987", "l1", "latin1", "us-ascii", "windows-1252", "x-cp1252":
+		return windows1252, "windows-1252"
+	}
+	return nil, ""
+}
+
+// CharsetError is the error of a document in an encoding that the
+// Charsets it is read with do not know, whose bytes are not UTF-8.
+type CharsetError struct {
+	Label string
+}
+
+func (e *CharsetError) Error() string {
+	return fmt.Sprintf("the encoding %q is not supported", e.Label)
+}
+
+// CharsetReader returns the reader of an XML document in another encoding
+// than UTF-8 (xmlro.Options.CharsetReader), as
+// golang.org/x/net/html/charset.NewReaderLabel with the encodings of cs.
+// With nil Charsets, a document in an encoding they do not know is read as
+// UTF-8 when it is, and is a CharsetError otherwise.
+func CharsetReader(cs Charsets) func(label string, r io.Reader) (io.Reader, error) {
+	return func(label string, r io.Reader) (io.Reader, error) {
+		if e, _ := cs.lookup(label); e != nil {
+			return e.NewDecoder().Reader(r), nil
+		}
+		if cs != nil {
+			return nil, fmt.Errorf("unsupported charset: %q", label)
+		}
+		b, err := io.ReadAll(r)
+		if err != nil {
+			return nil, err
+		}
+		if !utf8.Valid(b) {
+			return nil, &CharsetError{Label: label}
+		}
+		return bytes.NewReader(b), nil
+	}
+}
 
 var boms = []struct {
 	bom []byte
@@ -32,31 +102,46 @@ var boms = []struct {
 // golang.org/x/net/html/charset.DetermineEncoding have it: a byte order
 // mark, then the charset of the content type, then a meta element, then
 // UTF-8 when the bytes are valid UTF-8 with a byte above 0x7F, and
-// Windows-1252 otherwise. certain is whether the first two found it.
-func DetermineEncoding(content []byte, contentType string) (e encoding.Encoding, name string, certain bool) {
+// Windows-1252 otherwise. certain is whether the first two found it. The
+// encodings are those of cs.
+func DetermineEncoding(content []byte, contentType string, cs Charsets) (e encoding.Encoding, name string, certain bool) {
+	e, name, certain, _ = determineEncoding(content, contentType, cs)
+	return e, name, certain
+}
+
+// determineEncoding is DetermineEncoding that also returns the first label
+// the document declares that nil Charsets do not know (unknown).
+func determineEncoding(content []byte, contentType string, cs Charsets) (e encoding.Encoding, name string, certain bool, unknown string) {
 	if len(content) > 1024 {
 		content = content[:1024]
 	}
 
 	for _, b := range boms {
 		if bytes.HasPrefix(content, b.bom) {
-			e, name = charset.Lookup(b.enc)
-			return e, name, true
+			e, name = cs.lookup(b.enc)
+			return e, name, true, ""
 		}
 	}
 
 	if _, params, err := mime.ParseMediaType(contentType); err == nil {
-		if cs, ok := params["charset"]; ok {
-			if e, name = charset.Lookup(cs); e != nil {
-				return e, name, true
+		if label, ok := params["charset"]; ok {
+			if e, name = cs.lookup(label); e != nil {
+				return e, name, true, ""
+			}
+			if cs == nil {
+				unknown = label
 			}
 		}
 	}
 
 	if len(content) > 0 {
-		e, name = prescan(content)
+		var label string
+		e, name, label = prescan(content, cs)
 		if e != nil {
-			return e, name, false
+			return e, name, false, ""
+		}
+		if unknown == "" && cs == nil {
+			unknown = label
 		}
 	}
 
@@ -80,15 +165,21 @@ func DetermineEncoding(content []byte, contentType string) (e encoding.Encoding,
 		}
 	}
 	if hasHighBit && utf8.Valid(content) {
-		return encoding.Nop, "utf-8", false
+		return encoding.Nop, "utf-8", false, unknown
 	}
 
-	return charmap.Windows1252, "windows-1252", false
+	if cs != nil {
+		e, name = cs.lookup("windows-1252")
+		return e, name, false, unknown
+	}
+	return windows1252, "windows-1252", false, unknown
 }
 
 // prescan looks for a meta element that names the encoding, in the first
-// bytes of a document, as the specification's prescan does.
-func prescan(content []byte) (e encoding.Encoding, name string) {
+// bytes of a document, as the specification's prescan does, with the
+// encodings of cs. unknown is the first label of a meta element that cs
+// does not know.
+func prescan(content []byte, cs Charsets) (e encoding.Encoding, name, unknown string) {
 	const (
 		dontKnow = iota
 		doNeedPragma
@@ -98,7 +189,7 @@ func prescan(content []byte) (e encoding.Encoding, name string) {
 	for {
 		k, err := r.Next()
 		if err != nil || k == htmlro.EOF {
-			return nil, ""
+			return nil, "", unknown
 		}
 		if k != htmlro.StartTag && k != htmlro.SelfClosingTag || !r.NameIs("meta") {
 			continue
@@ -122,16 +213,21 @@ func prescan(content []byte) (e encoding.Encoding, name string) {
 				}
 			case htmlro.Equal(key, "content"):
 				if e == nil {
-					name = fromMetaElement(val)
-					if name != "" {
-						e, name = charset.Lookup(name)
+					label := fromMetaElement(val)
+					if label != "" {
+						e, name = cs.lookup(label)
 						if e != nil {
 							needPragma = doNeedPragma
+						} else if unknown == "" {
+							unknown = label
 						}
 					}
 				}
 			case htmlro.Equal(key, "charset"):
-				e, name = charset.Lookup(val)
+				e, name = cs.lookup(val)
+				if e == nil && unknown == "" && val != "" {
+					unknown = val
+				}
 				needPragma = doNotNeedPragma
 			}
 		}
@@ -146,7 +242,7 @@ func prescan(content []byte) (e encoding.Encoding, name string) {
 		}
 
 		if e != nil {
-			return e, name
+			return e, name, unknown
 		}
 	}
 }

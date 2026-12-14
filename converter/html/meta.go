@@ -3,8 +3,8 @@ package html
 import (
 	"strings"
 
-	"codeberg.org/readeck/go-readability/v2"
 	"github.com/shibukawa/bdf"
+	"github.com/shibukawa/bdf/internal/readability"
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )

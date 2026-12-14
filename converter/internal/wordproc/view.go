@@ -8,7 +8,7 @@ import (
 
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/canvas"
-	"github.com/shibukawa/bdf/converter/internal/ooxml/drawingml"
+	"github.com/shibukawa/bdf/converter/internal/wordproc/drawing"
 )
 
 // The views: the pages, and the scroll view's strips.
@@ -513,7 +513,7 @@ func (t *textBands) crossing(y float64, k int) int {
 	return first
 }
 
-func boxAt(x, y, w, h float64) drawingml.Box { return drawingml.Box{X: x, Y: y, W: w, H: h} }
+func boxAt(x, y, w, h float64) drawing.Box { return drawing.Box{X: x, Y: y, W: w, H: h} }
 
 // paraBorderSides returns the top and bottom borders a paragraph draws:
 // paragraphs with the same borders form one box, with the between border

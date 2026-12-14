@@ -122,13 +122,22 @@ func (c *converter) load(ch *chapter) error {
 	}
 	c.tags += tags
 	var doc *html.Node
+	// content documents are UTF-8 or UTF-16 (EPUB 3.3 §6.1.4.1; OPS 2.0.1
+	// too): with nil Charsets, one in a legacy encoding is a CharsetError
+	// and left out, and the legacy encodings are not linked for EPUB
 	if mt == "text/html" {
-		doc, err = webdoc.Parse(data, "text/html")
-	} else if doc, err = webdoc.ParseXHTML(data); err != nil {
+		doc, err = webdoc.Parse(data, "text/html", nil)
+	} else if doc, err = webdoc.ParseXHTML(data, nil); err != nil {
+		if ce := (*webdoc.CharsetError)(nil); errors.As(err, &ce) {
+			return fmt.Errorf("%w: content documents are UTF-8 or UTF-16", ce)
+		}
 		c.warn(fmt.Sprintf("%s: not well-formed XML (%v); read as HTML", ch.path, err))
-		doc, err = webdoc.ParseHTML(data, "")
+		doc, err = webdoc.ParseHTML(data, "", nil)
 	}
 	if err != nil {
+		if ce := (*webdoc.CharsetError)(nil); errors.As(err, &ce) {
+			return fmt.Errorf("%w: content documents are UTF-8 or UTF-16", ce)
+		}
 		return err
 	}
 	// formulas written for KaTeX or MathJax: their MathML (or TeX) alone

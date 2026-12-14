@@ -1,6 +1,7 @@
 package wordproc
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -9,7 +10,7 @@ import (
 	"github.com/shibukawa/bdf/converter/internal/canvas"
 	"github.com/shibukawa/bdf/converter/internal/fontset"
 	"github.com/shibukawa/bdf/converter/internal/ooxml"
-	"github.com/shibukawa/bdf/converter/internal/ooxml/drawingml"
+	"github.com/shibukawa/bdf/converter/internal/wordproc/drawing"
 )
 
 // Reading WordprocessingML: the document, its settings, sections,
@@ -44,14 +45,18 @@ type hfKey struct {
 // drawn (their mc:Choice is taken over the fallback).
 var supported = map[string]bool{"wps": true, "wpg": true, "wpc": true, "wp14": true, "w14": true, "w15": true, "a14": true, "pic14": true}
 
-// ConvertDOCX converts a Word document read from r.
-func ConvertDOCX(r io.ReaderAt, size int64, opts *Options) (*Result, error) {
-	return convertDOCX(r, size, opts, nil)
+// ConvertDOCX converts a Word document read from r, its drawings drawn by
+// the Drawings newDrawings makes (docxdraw.New).
+func ConvertDOCX(r io.ReaderAt, size int64, opts *Options, newDrawings drawing.New) (*Result, error) {
+	return convertDOCX(r, size, opts, nil, newDrawings)
 }
 
 // convertDOCX converts a Word document, as a template filled with data
 // when it has a filler (template.go).
-func convertDOCX(r io.ReaderAt, size int64, opts *Options, fill *filler) (res *Result, err error) {
+func convertDOCX(r io.ReaderAt, size int64, opts *Options, fill *filler, newDrawings drawing.New) (res *Result, err error) {
+	if newDrawings == nil {
+		return nil, errors.New("docx: no drawings (docxdraw.New) to convert with")
+	}
 	defer func() {
 		if e := recover(); e != nil {
 			res, err = nil, fmt.Errorf("docx: internal error: %v", e)
@@ -68,7 +73,6 @@ func convertDOCX(r io.ReaderAt, size int64, opts *Options, fill *filler) (res *R
 	}
 	p.Supported = func(prefix string) bool { return supported[prefix] }
 	c.pkg = p
-	c.r = drawingml.New(drawingml.Config{Package: p, Doc: c.doc, Fonts: c.fonts, Images: opts.Images, NoTables: opts.Data == "none", Warn: c.warn})
 	c.checkFonts()
 	c.main = "word/document.xml"
 	if rel, ok := p.RelOfType("", "/officeDocument"); ok {
@@ -78,8 +82,8 @@ func convertDOCX(r io.ReaderAt, size int64, opts *Options, fill *filler) (res *R
 	if err != nil {
 		return nil, fmt.Errorf("docx: %w", err)
 	}
-	c.dr = c.r.NewDrawing(c.main, nil, c)
-	c.r.SetPlace("pages", 0)
+	c.dw = newDrawings(drawing.Config{Package: p, Part: c.main, Doc: c.doc, Fonts: c.fonts, Images: opts.Images,
+		NoTables: opts.Data == "none", Warn: c.warn, DrawTextBox: c.DrawTextBox})
 	c.loadSettings()
 	c.loadStyles()
 	c.baseSize = c.runProps(c.st.defPara, "", nil).sz

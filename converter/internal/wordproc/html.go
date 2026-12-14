@@ -10,7 +10,7 @@ import (
 
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/equation"
-	"github.com/shibukawa/bdf/converter/internal/ooxml/drawingml"
+	"github.com/shibukawa/bdf/converter/internal/wordproc/drawing"
 	"github.com/shibukawa/bdf/internal/fontdb"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -1213,7 +1213,7 @@ func (r *htmlReader) checkbox(checked bool, st *hstyle) {
 	gap := st.rp.sz * 0.35
 	o := &inlineObj{w: size, h: size, ext: [4]float64{0, 0, gap, -st.rp.sz * 0.12}}
 	col := st.rp.color
-	o.paint = func(e *emitter, box drawingml.Box) {
+	o.paint = func(e *emitter, box drawing.Box) {
 		lw := size * 0.08
 		e.cv.Obj.Save()
 		e.cv.Obj.StrokeColor(col)

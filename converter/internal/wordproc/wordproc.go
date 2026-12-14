@@ -13,8 +13,10 @@
 // tables) whose text is already measured. WordprocessingML (docx.go) is
 // read with Word's formatting rules; drawings are rendered by the
 // DrawingML renderer the Office converters share
-// (converter/internal/ooxml/drawingml), and their text boxes hold
-// paragraphs laid out here. HTML (html.go) is read in reader mode: the
+// (converter/internal/ooxml/drawingml), which the DOCX converter gives
+// ConvertDOCX (package docxdraw, through the interface of package drawing,
+// so that the converters of HTML, EPUB and Markdown do not link it), and
+// their text boxes hold paragraphs laid out here. HTML (html.go) is read in reader mode: the
 // elements take the formatting of a fixed style sheet, not the page's CSS.
 //
 // A document converts into up to two views (docs/spec.md §4.1): a flow
@@ -38,7 +40,7 @@ import (
 	"github.com/shibukawa/bdf/converter/internal/equation"
 	"github.com/shibukawa/bdf/converter/internal/fontset"
 	"github.com/shibukawa/bdf/converter/internal/ooxml"
-	"github.com/shibukawa/bdf/converter/internal/ooxml/drawingml"
+	"github.com/shibukawa/bdf/converter/internal/wordproc/drawing"
 	"github.com/shibukawa/bdf/image/imgconv"
 	"github.com/shibukawa/bdf/internal/fontdb"
 )
@@ -110,8 +112,7 @@ type converter struct {
 	db       *fontdb.DB
 	fonts    *fontset.Set
 	cvs      *canvas.Builder
-	r        *drawingml.Renderer
-	dr       *drawingml.Drawing
+	dw       drawing.Drawings // of a Word document (see ConvertDOCX); nil for HTML
 	warnings []string
 	warned   map[string]bool
 
@@ -238,7 +239,7 @@ func (c *converter) finish(views string) *Result {
 	// Both views are now drawn. Their canvases hold the finished instructions;
 	// the input tree, measured blocks and pagination caches are no longer used
 	// by font embedding or object encoding.
-	c.pkg, c.r, c.dr = nil, nil, nil
+	c.pkg, c.dw = nil, nil
 	c.sections, c.notes, c.noteOrder = nil, nil, nil
 	c.hf, c.boxes, c.noteCache, c.hfCache = nil, nil, nil, nil
 	c.bmPage, c.bmY = nil, nil

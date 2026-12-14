@@ -9,7 +9,7 @@ import (
 	"github.com/shibukawa/bdf/converter/internal/canvas"
 	"github.com/shibukawa/bdf/converter/internal/fontset"
 	"github.com/shibukawa/bdf/converter/internal/linebreak"
-	"github.com/shibukawa/bdf/converter/internal/ooxml/drawingml"
+	"github.com/shibukawa/bdf/converter/internal/wordproc/drawing"
 	"github.com/shibukawa/bdf/internal/fontdb"
 )
 
@@ -309,7 +309,7 @@ func (e *emitter) runs(ln *line, items []item, x, base float64) {
 			}
 			o := it.obj
 			ox, oy := x+it.x+o.ext[0], base-o.h-o.ext[3]+o.desc
-			e.drawObject(o, drawingml.Box{X: ox, Y: oy, W: o.w, H: o.h})
+			e.drawObject(o, drawing.Box{X: ox, Y: oy, W: o.w, H: o.h})
 			addLink(it, ox, ox+o.w)
 			i++
 			continue
@@ -588,7 +588,7 @@ func (e *emitter) verticalLine(ln *line, x, y float64) {
 		}
 		e.cv.Obj.Save()
 		e.cv.Obj.Transform(0, -1, 1, 0, f32(cx), f32(cy))
-		e.drawObject(o, drawingml.Box{X: -o.w / 2, Y: -o.h / 2, W: o.w, H: o.h})
+		e.drawObject(o, drawing.Box{X: -o.w / 2, Y: -o.h / 2, W: o.w, H: o.h})
 		e.cv.Obj.Restore()
 		e.invalidate()
 	}

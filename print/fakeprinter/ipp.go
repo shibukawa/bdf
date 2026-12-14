@@ -3,7 +3,6 @@ package fakeprinter
 import (
 	"bufio"
 	"compress/flate"
-	"compress/gzip"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/klauspost/compress/gzip"
 	"github.com/shibukawa/bdf/print/ipp"
 )
 

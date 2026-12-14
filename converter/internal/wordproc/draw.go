@@ -7,7 +7,7 @@ import (
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/canvas"
 	"github.com/shibukawa/bdf/converter/internal/ooxml"
-	"github.com/shibukawa/bdf/converter/internal/ooxml/drawingml"
+	"github.com/shibukawa/bdf/converter/internal/wordproc/drawing"
 )
 
 // inlineObj is a drawing: a DrawingML graphic (picture, shape, group,
@@ -30,7 +30,7 @@ type inlineObj struct {
 	// shrinks it to the width of the line when it is wider, and fill makes
 	// it as wide as the line (an SVG image with only an aspect ratio, as
 	// browsers lay it out)
-	paint     func(e *emitter, box drawingml.Box)
+	paint     func(e *emitter, box drawing.Box)
 	fit, fill bool
 }
 
@@ -219,7 +219,7 @@ func cssLength(v string) float64 {
 
 // drawObject draws a drawing into box, inside a FIGURE when it has
 // alternative text.
-func (e *emitter) drawObject(o *inlineObj, box drawingml.Box) {
+func (e *emitter) drawObject(o *inlineObj, box drawing.Box) {
 	if o.alt != "" {
 		e.cv.Obj.Mark(bdf.MarkFigure, o.alt)
 	}
@@ -230,9 +230,9 @@ func (e *emitter) drawObject(o *inlineObj, box drawingml.Box) {
 	case o.paint != nil:
 		o.paint(e, box)
 	case o.graphic != nil:
-		c.dr.DrawGraphic(e.cv, o.graphic, o.part, box)
+		c.dw.DrawGraphic(e.cv, o.graphic, o.part, box)
 	default:
-		c.dr.DrawImage(e.cv, o.part, o.vmlRID, box)
+		c.dw.DrawImage(e.cv, o.part, o.vmlRID, box)
 	}
 	c.curEmitter = prev
 	e.cv.Drawn = true
@@ -245,27 +245,10 @@ func (e *emitter) drawObject(o *inlineObj, box drawingml.Box) {
 	}
 }
 
-// The converter is the drawingml.Host of the document's drawings: Word
-// shapes have no placeholders or master text styles, and their text boxes
-// hold WordprocessingML paragraphs.
-
-// Placeholder implements drawingml.Host.
-func (c *converter) Placeholder(ph *ooxml.Node, part string) ([]drawingml.Inherited, bool) {
-	return nil, true
-}
-
-// TextStyle implements drawingml.Host.
-func (c *converter) TextStyle(phType string) *ooxml.Node { return nil }
-
-// Field implements drawingml.Host.
-func (c *converter) Field(typ string) (string, bool) { return "", false }
-
-// Link implements drawingml.Host.
-func (c *converter) Link(action string, target ooxml.Rel) string { return "" }
-
-// DrawTextBox implements drawingml.TextBoxHost: the paragraphs of a text
-// box are laid out in its text area and drawn in a BOX.
-func (c *converter) DrawTextBox(cv *canvas.Canvas, content *ooxml.Node, part string, box drawingml.TextBox) {
+// DrawTextBox lays out the paragraphs of a text box of a Word document's
+// drawings (drawing.Config.DrawTextBox) in its text area, and draws them
+// in a BOX.
+func (c *converter) DrawTextBox(cv *canvas.Canvas, content *ooxml.Node, part string, box drawing.TextBox) {
 	blocks, ok := c.boxes[content]
 	if !ok {
 		w := &walker{c: c, part: part, base: []*frame{{kind: fBox}}}
