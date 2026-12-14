@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 	"github.com/shibukawa/bdf"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 )
 
 // Tagged PDF keeps the reading structure in a tree of structure elements

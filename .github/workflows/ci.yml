@@ -53,6 +53,8 @@ jobs:
           GOEXPERIMENT: simd
       - name: build without image codecs (browser / tinygo profile)
         run: go test -tags bdf_noconv ./image/imgconv/ ./converter/... ./font/woff2/
+      - name: build without the WebP and WOFF2 encoders (bdf_nowebpenc, bdf_nowoff2enc; programs that convert, smaller)
+        run: go test -tags bdf_nowebpenc,bdf_nowoff2enc ./image/imgconv/ ./converter/... ./font/woff2/
       - name: testdata is up to date
         id: fixtures
         run: |

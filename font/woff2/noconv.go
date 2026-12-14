@@ -1,4 +1,4 @@
-//go:build bdf_noconv
+//go:build bdf_noconv || bdf_nowoff2enc
 
 package woff2
 

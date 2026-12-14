@@ -10,10 +10,11 @@ Go 1.27 以上、そして TypeScript のパッケージとデモサイトのた
 go test ./...                          # すべてのパッケージ
 go run ./cmd/bdf demo out.bdf          # フィクスチャ文書を書き出す
 go build -tags bdf_noconv ./...        # 画像・WOFF2 のコーデックを含めないビルド（ブラウザ向けの構成）
+go build -tags bdf_nowebpenc,bdf_nowoff2enc ./...  # WebP と WOFF2 のエンコーダだけを含めないビルド（小さくしたい変換プログラム）
 GOEXPERIMENT=simd go build ./...       # Go 1.27、amd64/arm64: SIMD 版コーデック（amd64 は AVX2 必須）
 ```
 
-`bdf_noconv` はブラウザに要らないコーデックを除きます（[design.md §2](../design.md#2-go-と-wasm-について)を参照）。CI はこの構成も別にビルド・テストしています。コーデックを含めた状態でしか動かない変更は、手元でもこの構成を確かめないと、CI まで気づきません。
+`bdf_noconv` はブラウザに要らないコーデックを除きます（[design.md §2](../design.md#2-go-と-wasm-について)を参照）。ブラウザ向けの構成なので、除くものはこれから増えることがあります。`bdf_nowebpenc` と `bdf_nowoff2enc` は WebP のエンコーダと WOFF2（Brotli）のエンコーダだけを除き、意味はそれに固定です。小さくしたい変換プログラムが使います（それぞれ約 1.2 MB。画像はそのまま、フォントは TTF/OTF のまま格納します）。CI はこの構成も別にビルド・テストしています。コーデックを含めた状態でしか動かない変更は、手元でもこの構成を確かめないと、CI まで気づきません。
 
 ## TypeScript
 

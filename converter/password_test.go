@@ -6,11 +6,11 @@ import (
 	"os"
 	"testing"
 
-	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/api"
-	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/model"
 	"github.com/shibukawa/bdf/converter"
 	_ "github.com/shibukawa/bdf/converter/pdf"
 	_ "github.com/shibukawa/bdf/converter/pptx"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/api"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/model"
 )
 
 // officePassword opens the encrypted decks (test/pptx/gen_encrypted.py).

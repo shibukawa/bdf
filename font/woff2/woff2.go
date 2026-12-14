@@ -4,11 +4,12 @@
 // glyf and loca are stored with the WOFF2 glyf transform (the decoder rebuilds
 // both from separated point, flag and instruction streams), every other table
 // passes through, and the whole table stream is Brotli-compressed. The Brotli
-// encoder is left out of builds tagged bdf_noconv; Encode then returns
-// ErrNotAvailable and callers keep the plain sfnt. Such a build has no
-// decoder either (Decode returns ErrDecodeNotAvailable), unless it is also
-// tagged bdf_woff2dec: a program that reads the fonts of documents made
-// elsewhere, and makes none.
+// encoder is left out of builds tagged bdf_nowoff2enc, and of those tagged
+// bdf_noconv; Encode then returns ErrNotAvailable and callers keep the plain
+// sfnt. bdf_nowoff2enc leaves out the encoder alone, and means only that. A
+// build tagged bdf_noconv (the browser's) has no decoder either (Decode
+// returns ErrDecodeNotAvailable), unless it is also tagged bdf_woff2dec: a
+// program that reads the fonts of documents made elsewhere, and makes none.
 package woff2
 
 import (

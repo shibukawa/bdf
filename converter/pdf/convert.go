@@ -15,13 +15,13 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/shibukawa/bdf"
+	conv "github.com/shibukawa/bdf/converter" // the name converter is taken by the conversion state
+	"github.com/shibukawa/bdf/image/imgconv"
 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/api"
 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu"
 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/model"
 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
-	"github.com/shibukawa/bdf"
-	conv "github.com/shibukawa/bdf/converter" // the name converter is taken by the conversion state
-	"github.com/shibukawa/bdf/image/imgconv"
 )
 
 // Options controls the conversion.
@@ -46,7 +46,7 @@ type Options struct {
 	// ones the document does not use.
 	NoSubset bool
 	// NoWOFF2 stores rebuilt fonts as TrueType/OpenType instead of WOFF2
-	// (builds tagged bdf_noconv never produce WOFF2).
+	// (builds tagged bdf_nowoff2enc or bdf_noconv never produce WOFF2).
 	NoWOFF2 bool
 	// IgnoreFSType embeds fonts whose OS/2 fsType forbids it (Restricted
 	// License, bitmap only) or forbids subsetting. Without it such fonts fall

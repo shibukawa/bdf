@@ -7,8 +7,8 @@ import (
 	"github.com/shibukawa/bdf/converter/internal/canvas"
 	"github.com/shibukawa/bdf/converter/internal/metafile"
 	"github.com/shibukawa/bdf/converter/internal/ooxml"
-	"github.com/shibukawa/bdf/internal/tiff"
 	"github.com/shibukawa/bdf/image/imgconv"
+	"github.com/shibukawa/bdf/internal/tiff"
 )
 
 // Pictures and embedded objects are foreign shapes: their ForeignData is a

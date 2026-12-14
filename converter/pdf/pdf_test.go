@@ -13,14 +13,14 @@ import (
 	"testing"
 
 	brrr "github.com/molecule-man/go-brrr"
-	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/api"
-	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/model"
-	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 	"github.com/shibukawa/bdf"
 	conv "github.com/shibukawa/bdf/converter"
 	"github.com/shibukawa/bdf/converter/internal/convtest"
 	"github.com/shibukawa/bdf/font/woff2"
 	"github.com/shibukawa/bdf/internal/cff"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/api"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/model"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 	"github.com/shibukawa/bdf/internal/sfnt"
 )
 

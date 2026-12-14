@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	conv "github.com/shibukawa/bdf/converter"
 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/api"
 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/model"
-	conv "github.com/shibukawa/bdf/converter"
 )
 
 // vectorOnlyPDF is a PDF encrypted with AES whose page has three content

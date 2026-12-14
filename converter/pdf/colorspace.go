@@ -3,8 +3,8 @@ package pdf
 import (
 	"math"
 
-	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 	"github.com/shibukawa/bdf"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 )
 
 // colorSpace converts component values to sRGB.
