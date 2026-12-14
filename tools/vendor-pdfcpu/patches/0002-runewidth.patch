@@ -1,0 +1,196 @@
+diff -ruN base/pkg/pdfcpu/form/form.go cur/pkg/pdfcpu/form/form.go
+--- base/pkg/pdfcpu/form/form.go
++++ cur/pkg/pdfcpu/form/form.go
+@@ -15,6 +15,8 @@
+ */
+ 
+ // Package form reads, writes, fills, and manages PDF form fields.
++// Modified for bdf: the widths of the columns of form field listings from golang.org/x/text/width (width_bdf.go) instead of github.com/mattn/go-runewidth (see internal/pdfcpu/README.md).
++
+ package form
+ 
+ import (
+@@ -25,7 +27,6 @@
+ 	"strconv"
+ 	"strings"
+ 
+-	"github.com/mattn/go-runewidth"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/internal/contextutil"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/log"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/draw"
+@@ -448,7 +449,7 @@
+ 					}
+ 				}
+ 			}
+-			if w := runewidth.StringWidth(v); w > fm.valMax {
++			if w := stringWidth(v); w > fm.valMax {
+ 				fm.valMax = w
+ 			}
+ 			fm.val = true
+@@ -481,7 +482,7 @@
+ 	dv := v.String()
+ 
+ 	if dv != "Off" {
+-		if w := runewidth.StringWidth(dv); w > fm.defMax {
++		if w := stringWidth(dv); w > fm.defMax {
+ 			fm.defMax = w
+ 		}
+ 		fm.def = true
+@@ -516,7 +517,7 @@
+ 		return fmt.Errorf("entry V: %w", err)
+ 	}
+ 	if v != nil {
+-		if w := runewidth.StringWidth(*v); w > fm.valMax {
++		if w := stringWidth(*v); w > fm.valMax {
+ 			fm.valMax = w
+ 		}
+ 		fm.val = true
+@@ -527,7 +528,7 @@
+ 		return fmt.Errorf("entry DV: %w", err)
+ 	}
+ 	if dv != nil {
+-		if w := runewidth.StringWidth(*dv); w > fm.defMax {
++		if w := stringWidth(*dv); w > fm.defMax {
+ 			fm.defMax = w
+ 		}
+ 		fm.def = true
+@@ -544,7 +545,7 @@
+ 			return fmt.Errorf("entry V: %w", err)
+ 		}
+ 		if v != nil {
+-			if w := runewidth.StringWidth(*v); w > fm.valMax {
++			if w := stringWidth(*v); w > fm.valMax {
+ 				fm.valMax = w
+ 			}
+ 			fm.val = true
+@@ -555,7 +556,7 @@
+ 			return fmt.Errorf("entry DV: %w", err)
+ 		}
+ 		if dv != nil {
+-			if w := runewidth.StringWidth(*dv); w > fm.defMax {
++			if w := stringWidth(*dv); w > fm.defMax {
+ 				fm.defMax = w
+ 			}
+ 			fm.def = true
+@@ -568,7 +569,7 @@
+ 		}
+ 		if len(vv) > 0 {
+ 			v := strings.Join(vv, ",")
+-			if w := runewidth.StringWidth(v); w > fm.valMax {
++			if w := stringWidth(v); w > fm.valMax {
+ 				fm.valMax = w
+ 			}
+ 			fm.val = true
+@@ -580,7 +581,7 @@
+ 		}
+ 		if len(vv) > 0 {
+ 			dv := strings.Join(vv, ",")
+-			if w := runewidth.StringWidth(dv); w > fm.defMax {
++			if w := stringWidth(dv); w > fm.defMax {
+ 				fm.defMax = w
+ 			}
+ 			fm.def = true
+@@ -691,7 +692,7 @@
+ 	s = strings.ReplaceAll(s, "\x0A", "\\n")
+ 	s = strings.ReplaceAll(s, "\x0D", "\\n")
+ 	if maxWidth > 0 {
+-		s = runewidth.Truncate(s, maxWidth, "")
++		s = truncateWidth(s, maxWidth)
+ 	}
+ 	return s
+ }
+@@ -703,7 +704,7 @@
+ 	}
+ 	if v != "" {
+ 		v = cleanTextForListCmd(v, maxWidth)
+-		if w := runewidth.StringWidth(v); w > fm.valMax {
++		if w := stringWidth(v); w > fm.valMax {
+ 			fm.valMax = w
+ 		}
+ 		fm.val = true
+@@ -716,7 +717,7 @@
+ 	}
+ 	if dv != "" {
+ 		dv = cleanTextForListCmd(dv, maxWidth)
+-		if w := runewidth.StringWidth(dv); w > fm.defMax {
++		if w := stringWidth(dv); w > fm.defMax {
+ 			fm.defMax = w
+ 		}
+ 		fm.def = true
+@@ -770,10 +771,10 @@
+ 	f := Field{Pages: []int{pageNr}}
+ 
+ 	f.ID = fi.id
+-	fm.idMax = max(fm.idMax, runewidth.StringWidth(fi.id))
++	fm.idMax = max(fm.idMax, stringWidth(fi.id))
+ 
+ 	f.Name = fi.name
+-	fm.nameMax = max(fm.nameMax, runewidth.StringWidth(fi.name))
++	fm.nameMax = max(fm.nameMax, stringWidth(fi.name))
+ 
+ 	_, locked, err := formFieldFlags(xRefTable, d)
+ 	if err != nil {
+@@ -807,7 +808,7 @@
+ 			s = *s1
+ 		}
+ 		altName := cleanTextForListCmd(s, maxWidth)
+-		if w := runewidth.StringWidth(altName); w > fm.altNameMax {
++		if w := stringWidth(altName); w > fm.altNameMax {
+ 			fm.altNameMax = w
+ 		}
+ 		fm.altName = true
+@@ -1003,21 +1004,21 @@
+ 
+ 			t := f.Typ.String()
+ 
+-			pageFill := strings.Repeat(" ", fm.pageMax-runewidth.StringWidth(f.pageString()))
+-			idFill := strings.Repeat(" ", fm.idMax-runewidth.StringWidth(f.ID))
+-			nameFill := strings.Repeat(" ", fm.nameMax-runewidth.StringWidth(f.Name))
++			pageFill := strings.Repeat(" ", fm.pageMax-stringWidth(f.pageString()))
++			idFill := strings.Repeat(" ", fm.idMax-stringWidth(f.ID))
++			nameFill := strings.Repeat(" ", fm.nameMax-stringWidth(f.Name))
+ 			s := fmt.Sprintf("%s%s %s %-9s %s %s%s %s %s%s ", p, pageFill, l, t, draw.VBar, f.ID, idFill, draw.VBar, f.Name, nameFill)
+ 			p = strings.Repeat(" ", len(p))
+ 			if fm.altName {
+-				altNameFill := strings.Repeat(" ", fm.altNameMax-runewidth.StringWidth(f.AltName))
++				altNameFill := strings.Repeat(" ", fm.altNameMax-stringWidth(f.AltName))
+ 				s += fmt.Sprintf("%s %s%s ", draw.VBar, f.AltName, altNameFill)
+ 			}
+ 			if fm.def {
+-				dvFill := strings.Repeat(" ", fm.defMax-runewidth.StringWidth(f.Dv))
++				dvFill := strings.Repeat(" ", fm.defMax-stringWidth(f.Dv))
+ 				s += fmt.Sprintf("%s %s%s ", draw.VBar, f.Dv, dvFill)
+ 			}
+ 			if fm.val {
+-				vFill := strings.Repeat(" ", fm.valMax-runewidth.StringWidth(f.V))
++				vFill := strings.Repeat(" ", fm.valMax-stringWidth(f.V))
+ 				s += fmt.Sprintf("%s %s%s ", draw.VBar, f.V, vFill)
+ 			}
+ 			if fm.opt {
+@@ -1079,20 +1080,20 @@
+ 
+ 		t := f.Typ.String()
+ 
+-		pageFill := strings.Repeat(" ", fm.pageMax-runewidth.StringWidth(f.pageString()))
+-		idFill := strings.Repeat(" ", fm.idMax-runewidth.StringWidth(f.ID))
+-		nameFill := strings.Repeat(" ", fm.nameMax-runewidth.StringWidth(f.Name))
++		pageFill := strings.Repeat(" ", fm.pageMax-stringWidth(f.pageString()))
++		idFill := strings.Repeat(" ", fm.idMax-stringWidth(f.ID))
++		nameFill := strings.Repeat(" ", fm.nameMax-stringWidth(f.Name))
+ 		s := fmt.Sprintf("%s%s %s %-9s %s %s%s %s %s%s ", p, pageFill, l, t, draw.VBar, f.ID, idFill, draw.VBar, f.Name, nameFill)
+ 		if fm.altName {
+-			altNameFill := strings.Repeat(" ", fm.altNameMax-runewidth.StringWidth(f.AltName))
++			altNameFill := strings.Repeat(" ", fm.altNameMax-stringWidth(f.AltName))
+ 			s += fmt.Sprintf("%s %s%s ", draw.VBar, f.AltName, altNameFill)
+ 		}
+ 		if fm.def {
+-			dvFill := strings.Repeat(" ", fm.defMax-runewidth.StringWidth(f.Dv))
++			dvFill := strings.Repeat(" ", fm.defMax-stringWidth(f.Dv))
+ 			s += fmt.Sprintf("%s %s%s ", draw.VBar, f.Dv, dvFill)
+ 		}
+ 		if fm.val {
+-			vFill := strings.Repeat(" ", fm.valMax-runewidth.StringWidth(f.V))
++			vFill := strings.Repeat(" ", fm.valMax-stringWidth(f.V))
+ 			s += fmt.Sprintf("%s %s%s ", draw.VBar, f.V, vFill)
+ 		}
+ 		if fm.opt {

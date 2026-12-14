@@ -11,8 +11,8 @@ import (
 	"github.com/shibukawa/bdf/converter/internal/jbig2"
 	"github.com/shibukawa/bdf/image/imgconv"
 
-	"github.com/pdfcpu/pdfcpu/pkg/filter"
-	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/filter"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 	"github.com/shibukawa/bdf"
 )
 

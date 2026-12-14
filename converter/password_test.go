@@ -6,8 +6,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/pdfcpu/pdfcpu/pkg/api"
-	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/api"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/model"
 	"github.com/shibukawa/bdf/converter"
 	_ "github.com/shibukawa/bdf/converter/pdf"
 	_ "github.com/shibukawa/bdf/converter/pptx"

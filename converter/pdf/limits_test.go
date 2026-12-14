@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pdfcpu/pdfcpu/pkg/filter"
-	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
-	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/filter"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/model"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/convtest"
 	"github.com/shibukawa/bdf/image/imgconv"

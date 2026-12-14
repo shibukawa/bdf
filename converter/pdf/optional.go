@@ -1,7 +1,7 @@
 package pdf
 
 import (
-	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 )
 
 // Optional content (PDF 32000-1 §8.11): the layers of a PDF, which viewers

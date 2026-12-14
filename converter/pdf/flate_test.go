@@ -8,7 +8,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/pdfcpu/pdfcpu/pkg/filter"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/filter"
 )
 
 // zlibOf compresses b with the zlib wrapper that FlateDecode data has.

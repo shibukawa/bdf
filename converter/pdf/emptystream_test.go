@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/pdfcpu/pdfcpu/pkg/api"
-	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/api"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/model"
 	conv "github.com/shibukawa/bdf/converter"
 )
 

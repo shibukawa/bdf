@@ -1,0 +1,571 @@
+diff -ruN base/internal/netutil/ip.go cur/internal/netutil/ip.go
+--- base/internal/netutil/ip.go
++++ cur/internal/netutil/ip.go
+@@ -15,10 +15,11 @@
+ */
+ 
+ // Package netutil provides address checks for outbound HTTP requests.
++// Modified for bdf: BlockedAddr checks a netip.Addr, as net (the package) is not linked (see internal/pdfcpu/README.md).
++
+ package netutil
+ 
+ import (
+-	"net"
+ 	"net/netip"
+ )
+ 
+@@ -34,14 +35,13 @@
+ // The well-known NAT64 prefix has a fixed IPv4 suffix (RFC 6052, section 2.2).
+ var nat64Prefix = netip.MustParsePrefix("64:ff9b::/96")
+ 
+-// BlockedIP reports whether ip is disallowed for outbound HTTP requests.
++// BlockedAddr reports whether addr is disallowed for outbound HTTP requests.
+ // It rejects invalid, private, local and selected special-purpose addresses.
+ // Tunneling prefixes are blocked conservatively, including their public destinations.
+ // Standard NAT64 uses the embedded IPv4 policy so public destinations remain usable.
+ // Network-specific translation and routing cannot be inferred from an IP address.
+-func BlockedIP(ip net.IP) bool {
+-	addr, ok := netip.AddrFromSlice(ip)
+-	if !ok {
++func BlockedAddr(addr netip.Addr) bool {
++	if !addr.IsValid() {
+ 		return true
+ 	}
+ 	addr = addr.Unmap()
+diff -ruN base/pkg/pdfcpu/primitives/imageBox.go cur/pkg/pdfcpu/primitives/imageBox.go
+--- base/pkg/pdfcpu/primitives/imageBox.go
++++ cur/pkg/pdfcpu/primitives/imageBox.go
+@@ -14,6 +14,8 @@
+ 	limitations under the License.
+ */
+ 
++// Modified for bdf: remote images are not fetched, as with Offline set (see internal/pdfcpu/README.md).
++
+ package primitives
+ 
+ import (
+@@ -22,8 +24,6 @@
+ 	"fmt"
+ 	"io"
+ 	"math"
+-	"net"
+-	"net/http"
+ 	"net/url"
+ 	"os"
+ 	"strconv"
+@@ -280,42 +280,13 @@
+ 	return ib.localResource()
+ }
+ 
++// remoteResource is as pdfcpu's offline: bdf's copy has no HTTP client
++// and fetches no image.
+ func (ib *ImageBox) remoteResource(u *url.URL) (io.ReadCloser, error) {
+-	pdf := ib.pdf
+-	if pdf.Offline {
+-		if log.CLIEnabled() {
+-			log.CLI.Printf("pdfcpu is offline, can't get %s\n", ib.Src)
+-		}
+-		return nil, nil
+-	}
+-
+-	client := pdf.imageBoxHTTPClient()
+-	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
+-	if err != nil {
+-		return nil, err
+-	}
+-	req.Header.Set("User-Agent", imageBoxUserAgent)
+-	resp, err := client.Do(req)
+-	if err != nil {
+-		if e, ok := err.(net.Error); ok && e.Timeout() {
+-			if log.CLIEnabled() {
+-				log.CLI.Printf("timeout: %s\n", ib.Src)
+-			}
+-			return nil, err
+-		}
+-		if log.CLIEnabled() {
+-			log.CLI.Printf("%v: %s\n", err, ib.Src)
+-		}
+-		return nil, err
+-	}
+-	if resp.StatusCode != http.StatusOK {
+-		resp.Body.Close()
+-		if log.CLIEnabled() {
+-			log.CLI.Printf("http status %d: %s\n", resp.StatusCode, ib.Src)
+-		}
+-		return nil, nil
++	if log.CLIEnabled() {
++		log.CLI.Printf("pdfcpu is offline, can't get %s\n", ib.Src)
+ 	}
+-	return resp.Body, nil
++	return nil, nil
+ }
+ 
+ func (ib *ImageBox) imageResource(pageImages, images model.ImageMap, pageNr int) (*model.ImageResource, error) {
+diff -ruN base/pkg/pdfcpu/primitives/imageBoxHTTP.go cur/pkg/pdfcpu/primitives/imageBoxHTTP.go
+--- base/pkg/pdfcpu/primitives/imageBoxHTTP.go
++++ cur/pkg/pdfcpu/primitives/imageBoxHTTP.go
+@@ -14,15 +14,14 @@
+ 	limitations under the License.
+ */
+ 
++// Modified for bdf: only the checks of the URLs of remote images are left; no HTTP client (see internal/pdfcpu/README.md).
++
+ package primitives
+ 
+ import (
+-	"context"
+ 	"fmt"
+-	"net"
+-	"net/http"
++	"net/netip"
+ 	"net/url"
+-	"time"
+ 
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/internal/netutil"
+ )
+@@ -55,70 +54,15 @@
+ }
+ 
+ func rejectPrivateImageBoxHost(host string) error {
+-	if ip := net.ParseIP(host); ip != nil {
++	if ip, err := netip.ParseAddr(host); err == nil {
+ 		return rejectPrivateImageBoxIP(host, ip)
+ 	}
+ 	return nil
+ }
+ 
+-func rejectPrivateImageBoxIP(host string, ip net.IP) error {
+-	if netutil.BlockedIP(ip) {
++func rejectPrivateImageBoxIP(host string, ip netip.Addr) error {
++	if netutil.BlockedAddr(ip) {
+ 		return fmt.Errorf("image URL resolves to disallowed address: %s", host)
+ 	}
+ 	return nil
+ }
+-
+-func (pdf *PDF) imageBoxHTTPClient() *http.Client {
+-	if pdf.httpClient != nil {
+-		return pdf.httpClient
+-	}
+-	pdf.httpClient = &http.Client{
+-		Transport:     imageBoxTransport(time.Duration(pdf.Timeout) * time.Second),
+-		Timeout:       time.Duration(pdf.Timeout) * time.Second,
+-		CheckRedirect: imageBoxRedirect,
+-	}
+-	return pdf.httpClient
+-}
+-
+-func imageBoxTransport(timeout time.Duration) *http.Transport {
+-	dialer := &net.Dialer{Timeout: timeout}
+-	return &http.Transport{
+-		DialContext:           imageBoxDialContext(dialer),
+-		Proxy:                 nil,
+-		ResponseHeaderTimeout: timeout,
+-		TLSHandshakeTimeout:   timeout,
+-	}
+-}
+-
+-func imageBoxRedirect(req *http.Request, via []*http.Request) error {
+-	return validateImageBoxRemoteURL(req.URL)
+-}
+-
+-func imageBoxDialContext(dialer *net.Dialer) func(context.Context, string, string) (net.Conn, error) {
+-	return func(c context.Context, network, addr string) (net.Conn, error) {
+-		host, port, err := net.SplitHostPort(addr)
+-		if err != nil {
+-			return nil, err
+-		}
+-		ips, err := net.DefaultResolver.LookupIPAddr(c, host)
+-		if err != nil {
+-			return nil, err
+-		}
+-		if err := rejectImageBoxIPs(host, ips); err != nil {
+-			return nil, err
+-		}
+-		return dialer.DialContext(c, network, net.JoinHostPort(ips[0].IP.String(), port))
+-	}
+-}
+-
+-func rejectImageBoxIPs(host string, ips []net.IPAddr) error {
+-	if len(ips) == 0 {
+-		return fmt.Errorf("image URL host does not resolve: %s", host)
+-	}
+-	for _, ip := range ips {
+-		if err := rejectPrivateImageBoxIP(host, ip.IP); err != nil {
+-			return err
+-		}
+-	}
+-	return nil
+-}
+diff -ruN base/pkg/pdfcpu/primitives/pdf.go cur/pkg/pdfcpu/primitives/pdf.go
+--- base/pkg/pdfcpu/primitives/pdf.go
++++ cur/pkg/pdfcpu/primitives/pdf.go
+@@ -15,6 +15,8 @@
+ */
+ 
+ // Package primitives renders declarative page content and interactive form elements.
++// Modified for bdf: no HTTP client for the images of image boxes (see internal/pdfcpu/README.md).
++
+ package primitives
+ 
+ import (
+@@ -22,7 +24,6 @@
+ 	"errors"
+ 	"fmt"
+ 	"io"
+-	"net/http"
+ 	"sort"
+ 	"strconv"
+ 	"strings"
+@@ -122,7 +123,6 @@
+ 	OldFieldIDs     types.StringSet            `json:"-"`
+ 	Offline         bool                       `json:"-"`
+ 	Timeout         int                        `json:"-"`
+-	httpClient      *http.Client
+ }
+ 
+ // Update returns true if this is a PDF update.
+diff -ruN base/pkg/pdfcpu/validate/link_http.go cur/pkg/pdfcpu/validate/link_http.go
+--- base/pkg/pdfcpu/validate/link_http.go
++++ cur/pkg/pdfcpu/validate/link_http.go
+@@ -14,17 +14,16 @@
+ limitations under the License.
+ */
+ 
++// Modified for bdf: the links are not requested; the HTTP client is removed and only the checks of the URLs are left (see internal/pdfcpu/README.md).
++
+ package validate
+ 
+ import (
+-	"context"
+ 	"errors"
+ 	"fmt"
+-	"net"
+-	"net/http"
++	"net/netip"
+ 	"net/url"
+ 	"strings"
+-	"sync"
+ 	"time"
+ 
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/internal/netutil"
+@@ -47,42 +46,6 @@
+ 	errLinkTargetBlocked = errors.New("link target blocked by security policy")
+ )
+ 
+-type linkResolver interface {
+-	LookupIPAddr(context.Context, string) ([]net.IPAddr, error)
+-}
+-
+-type linkDialer func(context.Context, string, string) (net.Conn, error)
+-
+-type linkRequestBudgetTransport struct {
+-	mu        sync.Mutex
+-	remaining int
+-	transport http.RoundTripper
+-}
+-
+-func newLinkRequestBudgetTransport(transport http.RoundTripper, limit int) *linkRequestBudgetTransport {
+-	if transport == nil {
+-		transport = http.DefaultTransport
+-	}
+-	return &linkRequestBudgetTransport{remaining: limit, transport: transport}
+-}
+-
+-func (tr *linkRequestBudgetTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+-	tr.mu.Lock()
+-	if tr.remaining <= 0 {
+-		tr.mu.Unlock()
+-		return nil, errLinkRequestLimit
+-	}
+-	tr.remaining--
+-	tr.mu.Unlock()
+-	return tr.transport.RoundTrip(req)
+-}
+-
+-func (tr *linkRequestBudgetTransport) CloseIdleConnections() {
+-	if transport, ok := tr.transport.(interface{ CloseIdleConnections() }); ok {
+-		transport.CloseIdleConnections()
+-	}
+-}
+-
+ func validateLinkURL(u *url.URL) error {
+ 	if u == nil {
+ 		return errors.New("missing link URL")
+@@ -98,7 +61,7 @@
+ 	if host == "" {
+ 		return fmt.Errorf("link URL missing host: %s", u.Redacted())
+ 	}
+-	if ip := net.ParseIP(host); ip != nil && netutil.BlockedIP(ip) {
++	if ip, err := netip.ParseAddr(host); err == nil && netutil.BlockedAddr(ip) {
+ 		return fmt.Errorf("%w: URL resolves to disallowed address: %s", errLinkTargetBlocked, host)
+ 	}
+ 	return nil
+@@ -170,79 +133,3 @@
+ 	}
+ 	return u.Redacted()
+ }
+-
+-func validateLinkIPs(host string, ips []net.IPAddr) error {
+-	if len(ips) == 0 {
+-		return fmt.Errorf("link URL host does not resolve: %s", host)
+-	}
+-	for _, ip := range ips {
+-		if netutil.BlockedIP(ip.IP) {
+-			return fmt.Errorf("%w: URL resolves to disallowed address: %s", errLinkTargetBlocked, host)
+-		}
+-	}
+-	return nil
+-}
+-
+-func linkDialContext(resolver linkResolver, dial linkDialer) func(context.Context, string, string) (net.Conn, error) {
+-	return func(c context.Context, network, addr string) (net.Conn, error) {
+-		host, port, err := net.SplitHostPort(addr)
+-		if err != nil {
+-			return nil, err
+-		}
+-		ips, err := resolver.LookupIPAddr(c, host)
+-		if err != nil {
+-			return nil, err
+-		}
+-		if err := validateLinkIPs(host, ips); err != nil {
+-			return nil, err
+-		}
+-
+-		var errs []error
+-		for _, ip := range ips {
+-			target := net.JoinHostPort(ip.IP.String(), port)
+-			conn, err := dial(c, network, target)
+-			if err == nil {
+-				return conn, nil
+-			}
+-			errs = append(errs, err)
+-		}
+-		return nil, errors.Join(errs...)
+-	}
+-}
+-
+-func linkRedirect(req *http.Request, via []*http.Request) error {
+-	if len(via) >= maxLinkRedirects {
+-		return fmt.Errorf("stopped after %d redirects", maxLinkRedirects)
+-	}
+-	return validateLinkURL(req.URL)
+-}
+-
+-func linkHTTPTransport(timeout time.Duration, dialContext func(context.Context, string, string) (net.Conn, error)) *http.Transport {
+-	return &http.Transport{
+-		Proxy:                  nil,
+-		DialContext:            dialContext,
+-		ForceAttemptHTTP2:      true,
+-		DisableCompression:     true,
+-		MaxIdleConns:           maxLinkIdleConnections,
+-		MaxIdleConnsPerHost:    maxLinkIdleConnectionsPerHost,
+-		MaxConnsPerHost:        maxLinkConnectionsPerHost,
+-		IdleConnTimeout:        90 * time.Second,
+-		TLSHandshakeTimeout:    timeout,
+-		ExpectContinueTimeout:  time.Second,
+-		ResponseHeaderTimeout:  timeout,
+-		MaxResponseHeaderBytes: maxLinkResponseHeaderBytes,
+-	}
+-}
+-
+-func linkHTTPClient(timeout time.Duration) http.Client {
+-	if timeout <= 0 {
+-		timeout = defaultLinkHTTPTimeout
+-	}
+-	dialer := &net.Dialer{Timeout: timeout}
+-	transport := linkHTTPTransport(timeout, linkDialContext(net.DefaultResolver, dialer.DialContext))
+-	return http.Client{
+-		Transport:     transport,
+-		Timeout:       timeout,
+-		CheckRedirect: linkRedirect,
+-	}
+-}
+diff -ruN base/pkg/pdfcpu/validate/xReftable.go cur/pkg/pdfcpu/validate/xReftable.go
+--- base/pkg/pdfcpu/validate/xReftable.go
++++ cur/pkg/pdfcpu/validate/xReftable.go
+@@ -15,6 +15,8 @@
+ */
+ 
+ // Package validate implements validation against PDF 32000-1:2008.
++// Modified for bdf: the links are assessed offline, as with Offline set; no link is requested (see internal/pdfcpu/README.md).
++
+ package validate
+ 
+ import (
+@@ -22,8 +24,6 @@
+ 	"errors"
+ 	"fmt"
+ 	"maps"
+-	"net"
+-	"net/http"
+ 	"slices"
+ 	"sort"
+ 	"strconv"
+@@ -1536,24 +1536,6 @@
+ 	return linkCheckResult{status: status, category: category, reason: err.Error()}
+ }
+ 
+-func linkRequestFailure(err error) linkCheckResult {
+-	status := "s"
+-	category := linkResultNetworkError
+-	if errors.Is(err, errLinkTargetBlocked) {
+-		status = "b"
+-		category = linkResultBlocked
+-	} else if e, ok := err.(net.Error); ok && e.Timeout() {
+-		status = "t"
+-		category = linkResultTimeout
+-	}
+-	return linkCheckResult{status: status, category: category, reason: err.Error()}
+-}
+-
+-func linkRequestLimit(limit int) linkCheckResult {
+-	reason := fmt.Sprintf("HTTP request limit reached (%d)", limit)
+-	return linkCheckResult{status: "k", category: linkResultSkipped, reason: reason}
+-}
+-
+ func skippedExternalTarget(target linkTarget) linkCheckResult {
+ 	reason := fmt.Sprintf("%s target is not opened", target.source)
+ 	if target.kind == linkTargetExecutable {
+@@ -1582,29 +1564,6 @@
+ 	}
+ }
+ 
+-func linkHTTPResult(res *http.Response) linkCheckResult {
+-	reason := res.Status
+-	if res.StatusCode == http.StatusOK {
+-		if reason == "" {
+-			reason = "200 OK"
+-		}
+-		return linkCheckResult{category: linkResultOK, httpStatus: res.StatusCode, reason: reason}
+-	}
+-	if reason == "" {
+-		reason = fmt.Sprintf("HTTP status %d", res.StatusCode)
+-	}
+-	return linkCheckResult{
+-		status:     strconv.Itoa(res.StatusCode),
+-		category:   linkResultHTTPStatus,
+-		httpStatus: res.StatusCode,
+-		reason:     reason,
+-	}
+-}
+-
+-func checkLinks(c context.Context, xRefTable *model.XRefTable, client http.Client, pages []int) (bool, error) {
+-	return checkLinksWithLimit(c, xRefTable, client, pages, maxLinkHTTPRequests)
+-}
+-
+ func catalogURIBase(xRefTable *model.XRefTable) (string, error) {
+ 	if xRefTable.RootDict == nil {
+ 		return "", nil
+@@ -1674,86 +1633,9 @@
+ 	return linkErr, nil
+ }
+ 
+-func checkLink(c context.Context, xRefTable *model.XRefTable, client *http.Client, checked map[string]linkCheckResult, page int, uri string, requestLimit int) (bool, error) {
+-	target, valid := decodeLinkTarget(xRefTable.URIs[page][uri])
+-	if !valid {
+-		skippedInvalidLinkTarget().record(xRefTable, page, uri)
+-		return true, nil
+-	}
+-	if target.kind == linkTargetFile || target.kind == linkTargetExecutable {
+-		skippedExternalTarget(target).record(xRefTable, page, uri)
+-		return true, nil
+-	}
+-	requestURI, err := linkTargetRequestURL(xRefTable, uri, target)
+-	if err != nil {
+-		linkURLFailure(err).record(xRefTable, page, uri)
+-		return true, nil
+-	}
+-	if target.kind == linkTargetURIReference {
+-		skippedURIReference(target).record(xRefTable, page, uri)
+-		return true, nil
+-	}
+-	if result, ok := checked[requestURI]; ok {
+-		result.record(xRefTable, page, uri)
+-		return result.failed(), nil
+-	}
+-	req, err := http.NewRequestWithContext(c, http.MethodGet, requestURI, nil)
+-	if err != nil {
+-		result := linkURLFailure(err)
+-		checked[requestURI] = result
+-		result.record(xRefTable, page, uri)
+-		return true, nil
+-	}
+-	res, err := client.Do(req)
+-	if err != nil {
+-		if cancelErr := contextutil.Check(c); cancelErr != nil {
+-			return false, cancelErr
+-		}
+-		result := linkRequestFailure(err)
+-		if errors.Is(err, errLinkRequestLimit) {
+-			result = linkRequestLimit(requestLimit)
+-		}
+-		checked[requestURI] = result
+-		result.record(xRefTable, page, uri)
+-		return true, nil
+-	}
+-	result := linkHTTPResult(res)
+-	res.Body.Close()
+-	checked[requestURI] = result
+-	result.record(xRefTable, page, uri)
+-	return result.failed(), nil
+-}
+-
+-func checkLinksWithLimit(c context.Context, xRefTable *model.XRefTable, client http.Client, pages []int, requestLimit int) (bool, error) {
+-	client.Transport = newLinkRequestBudgetTransport(client.Transport, requestLimit)
+-	checked := map[string]linkCheckResult{}
+-	var httpErr bool
+-	for _, page := range pages {
+-		for _, uri := range slices.Sorted(maps.Keys(xRefTable.URIs[page])) {
+-			if err := contextutil.Check(c); err != nil {
+-				return httpErr, err
+-			}
+-			if log.CLIEnabled() {
+-				log.CLI.Print(".")
+-			}
+-			failed, err := checkLink(c, xRefTable, &client, checked, page, uri, requestLimit)
+-			if err != nil {
+-				return httpErr, err
+-			}
+-			if failed {
+-				httpErr = true
+-			}
+-		}
+-	}
+-	return httpErr, nil
+-}
+-
++// checkForBrokenLinks assesses the links of the document as pdfcpu does
++// offline: bdf's copy has no HTTP client and requests no link.
+ func checkForBrokenLinks(c context.Context, ctx *model.Context) error {
+-	client := linkHTTPClient(time.Duration(ctx.Timeout) * time.Second)
+-	return checkForBrokenLinksUsing(c, ctx, client)
+-}
+-
+-func checkForBrokenLinksUsing(c context.Context, ctx *model.Context, client http.Client) error {
+ 	if !ctx.XRefTable.ValidateLinks {
+ 		return nil
+ 	}
+@@ -1769,20 +1651,10 @@
+ 	sort.Ints(pages)
+ 
+ 	if log.CLIEnabled() {
+-		if ctx.Offline {
+-			log.CLI.Println("assessing URIs offline..")
+-		} else {
+-			log.CLI.Println("validating URIs..")
+-		}
++		log.CLI.Println("assessing URIs offline..")
+ 	}
+ 
+-	var linkErr bool
+-	var err error
+-	if ctx.Offline {
+-		linkErr, err = checkLinksOffline(c, xRefTable, pages)
+-	} else {
+-		linkErr, err = checkLinks(c, xRefTable, client, pages)
+-	}
++	linkErr, err := checkLinksOffline(c, xRefTable, pages)
+ 	if err != nil {
+ 		return err
+ 	}

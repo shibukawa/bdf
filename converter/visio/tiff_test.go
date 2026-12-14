@@ -10,12 +10,12 @@ import (
 	"testing"
 
 	"github.com/shibukawa/bdf"
-	"github.com/shibukawa/bdf/converter/internal/tiff"
+	"github.com/shibukawa/bdf/internal/tiff"
 	"github.com/shibukawa/bdf/image/imgconv"
 )
 
 // TestTIFFForeignData replaces the PNG picture of flow.vsdx with TIFF
-// pictures, read by converter/internal/tiff: a BlackIsZero Group 4 page
+// pictures, read by internal/tiff: a BlackIsZero Group 4 page
 // (which golang.org/x/image/tiff shows inverted) and YCbCr JPEG strips
 // (which it does not read).
 func TestTIFFForeignData(t *testing.T) {
@@ -24,7 +24,7 @@ func TestTIFFForeignData(t *testing.T) {
 		t.Fatal(err)
 	}
 	read := func(name string) []byte {
-		b, err := os.ReadFile("../internal/tiff/testdata/" + name)
+		b, err := os.ReadFile("../../internal/tiff/testdata/" + name)
 		if err != nil {
 			t.Fatal(err)
 		}

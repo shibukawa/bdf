@@ -1,0 +1,21 @@
+diff -ruN base/pkg/pdfcpu/model/image.go cur/pkg/pdfcpu/model/image.go
+--- base/pkg/pdfcpu/model/image.go
++++ cur/pkg/pdfcpu/model/image.go
+@@ -14,7 +14,7 @@
+ limitations under the License.
+ */
+ 
+-// Modified for bdf: TIFF images are read by github.com/shibukawa/bdf/internal/tiff instead of github.com/hhrutter/tiff (see internal/pdfcpu/README.md).
++// Modified for bdf: TIFF images are recognized (imageConfig) and read by github.com/shibukawa/bdf/internal/tiff instead of github.com/hhrutter/tiff (see internal/pdfcpu/README.md).
+ 
+ package model
+ 
+@@ -1211,7 +1211,7 @@
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	c, format, err := image.DecodeConfig(bytes.NewReader(data))
++	c, format, err := imageConfig(data)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("decode image configuration: %w", err)
+ 	}

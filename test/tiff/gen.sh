@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes the TIFF test files: converter/internal/tiff/testdata (the same
+# Makes the TIFF test files: internal/tiff/testdata (the same
 # pictures stored in every way the decoder reads, with PNG references that
 # ImageMagick decoded through libtiff) and converter/tiff/testdata (files
 # as scanners, fax software and image editors write them).
@@ -14,8 +14,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 
-# --- converter/internal/tiff/testdata ---------------------------------------
-out="$root/converter/internal/tiff/testdata"
+# --- internal/tiff/testdata ---------------------------------------
+out="$root/internal/tiff/testdata"
 mkdir -p "$out"
 rm -f "$out"/*.tif "$out"/*.png
 im() { magick "$@"; }
@@ -130,4 +130,4 @@ for k in 1 2 3 4 5 6 7 8; do
 done
 tiffcp -c lzw o1.tif o2.tif o3.tif o4.tif o5.tif o6.tif o7.tif o8.tif "$out/orientation.tif"
 
-ls -l "$root/converter/internal/tiff/testdata" "$root/converter/tiff/testdata"
+ls -l "$root/internal/tiff/testdata" "$root/converter/tiff/testdata"

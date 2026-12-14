@@ -3,7 +3,7 @@ package pdf
 import (
 	"strconv"
 
-	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 )
 
 // Content stream lexer: produces operands (as pdfcpu types) and operators.

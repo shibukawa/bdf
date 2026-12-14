@@ -9,17 +9,17 @@ import (
 
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/convtest"
-	"github.com/shibukawa/bdf/converter/internal/tiff"
+	"github.com/shibukawa/bdf/internal/tiff"
 	"github.com/shibukawa/bdf/image/imgconv"
 )
 
-// TestTIFFPictures draws TIFF pictures, read by converter/internal/tiff: a
+// TestTIFFPictures draws TIFF pictures, read by internal/tiff: a
 // BlackIsZero Group 4 page (which golang.org/x/image/tiff shows inverted),
 // YCbCr JPEG strips (which it does not read), and the Group 4 page again
 // with its white made transparent.
 func TestTIFFPictures(t *testing.T) {
 	read := func(name string) []byte {
-		b, err := os.ReadFile("../internal/tiff/testdata/" + name)
+		b, err := os.ReadFile("../../internal/tiff/testdata/" + name)
 		if err != nil {
 			t.Fatal(err)
 		}

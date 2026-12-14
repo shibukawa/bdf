@@ -1,0 +1,55 @@
+diff -ruN base/pkg/pdfcpu/model/configuration.go cur/pkg/pdfcpu/model/configuration.go
+--- base/pkg/pdfcpu/model/configuration.go
++++ cur/pkg/pdfcpu/model/configuration.go
+@@ -14,6 +14,8 @@
+ limitations under the License.
+ */
+ 
++// Modified for bdf: NewDefaultConfiguration is the built-in configuration; no configuration directory is read or created (see internal/pdfcpu/README.md).
++
+ package model
+ 
+ import (
+@@ -31,7 +33,6 @@
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/filter"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/font"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/log"
+-	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/fault"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
+ )
+ 
+@@ -904,30 +905,11 @@
+ }
+ 
+ // NewDefaultConfiguration returns an independent copy of the default pdfcpu configuration.
++//
++// In bdf's copy it is the built-in configuration (NewStatelessConfiguration),
++// as pdfcpu's is with ConfigPath "disable": bdf neither reads nor creates a
++// pdfcpu configuration directory, its config.yml, fonts or certificates.
+ func NewDefaultConfiguration() *Configuration {
+-	defaultConfigMu.RLock()
+-	conf := loadedDefaultConfig
+-	defaultConfigMu.RUnlock()
+-	if conf != nil {
+-		return conf.Clone()
+-	}
+-
+-	defaultConfigMu.Lock()
+-	defer defaultConfigMu.Unlock()
+-	if loadedDefaultConfig != nil {
+-		return loadedDefaultConfig.Clone()
+-	}
+-	if ConfigPath != "disable" {
+-		path, err := os.UserConfigDir()
+-		if err != nil {
+-			path = os.TempDir()
+-		}
+-		if err = ensureDefaultConfigAt(path, false); err == nil {
+-			return loadedDefaultConfig.Clone()
+-		}
+-		fault.Fail("config problem: %w", err)
+-	}
+-	// Bypass config.yml
+ 	return NewStatelessConfiguration()
+ }
+ 
