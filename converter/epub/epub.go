@@ -42,10 +42,11 @@ import (
 	"github.com/shibukawa/bdf/converter/internal/webdoc"
 	"github.com/shibukawa/bdf/converter/internal/wordproc"
 	"github.com/shibukawa/bdf/image/imgconv"
-	"golang.org/x/net/html/charset"
 )
 
-var charsetReader = charset.NewReaderLabel
+// charsetReader reads the package documents and the container in the
+// encodings of the content documents: UTF-8 and UTF-16 (see load).
+var charsetReader = webdoc.CharsetReader(nil)
 
 // View selections.
 const (

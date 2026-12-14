@@ -2,7 +2,6 @@ package drawingml
 
 import (
 	"bytes"
-	"compress/gzip"
 	_ "embed"
 	"io"
 	"math"
@@ -10,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/klauspost/compress/gzip"
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/ooxml"
 )

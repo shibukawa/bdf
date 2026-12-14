@@ -2,7 +2,6 @@ package drawio
 
 import (
 	"bytes"
-	"compress/gzip"
 	"embed"
 	"fmt"
 	"io"
@@ -12,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/klauspost/compress/flate"
+	"github.com/klauspost/compress/gzip"
 	base64 "github.com/shibukawa/tinygodriver/encoding/simdbase64"
 )
 

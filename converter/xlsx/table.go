@@ -2,11 +2,11 @@ package xlsx
 
 import (
 	"bytes"
-	"compress/gzip"
 	_ "embed"
 	"io"
 	"sync"
 
+	"github.com/klauspost/compress/gzip"
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/ooxml"
 )

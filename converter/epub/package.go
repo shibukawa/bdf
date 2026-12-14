@@ -513,7 +513,7 @@ func (p *publication) metadata() (dc bdf.DublinCore, props map[string]string) {
 
 // plainText returns the text of an HTML fragment.
 func plainText(s string) string {
-	doc, err := webdoc.ParseHTML([]byte(s), "text/html; charset=utf-8")
+	doc, err := webdoc.ParseHTML([]byte(s), "text/html; charset=utf-8", nil)
 	if err != nil {
 		return s
 	}

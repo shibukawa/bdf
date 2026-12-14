@@ -7,7 +7,7 @@ import (
 	"github.com/shibukawa/bdf/converter/internal/equation"
 	"github.com/shibukawa/bdf/converter/internal/fontset"
 	"github.com/shibukawa/bdf/converter/internal/ooxml"
-	"github.com/shibukawa/bdf/converter/internal/ooxml/drawingml"
+	"github.com/shibukawa/bdf/converter/internal/wordproc/drawing"
 )
 
 // Formulas (Office Math in Word documents, MathML and LaTeX in HTML and
@@ -58,7 +58,7 @@ func (c *converter) addFormula(p *para, n equation.Node, st *runStyle, display b
 	c.mathRun = nil
 	text := equation.Linear(n)
 	h := b.Height()
-	o := &inlineObj{w: b.Width(), h: h + b.Depth(), desc: b.Depth(), central: c.css, paint: func(e *emitter, box drawingml.Box) {
+	o := &inlineObj{w: b.Width(), h: h + b.Depth(), desc: b.Depth(), central: c.css, paint: func(e *emitter, box drawing.Box) {
 		equation.Place(e.cv, b, box.X, box.Y+h, text)
 	}}
 	p.items = append(p.items, item{kind: kObject, obj: o, st: st, w: o.w})

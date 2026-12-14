@@ -73,26 +73,26 @@ converter.terminate();
 
 ## 配信サイズ
 
-下表は 2026 年 9 月 30 日、TinyGo 0.42.0 で `npm run build && npm run build:wasm && npm run size:npm` を実行した結果です。各構成で依存パッケージを一度だけ数え、`dist` の実行用 `.js` と `.wasm` の合計を示します。gzip は各ファイルを個別に gzip レベル 9 で圧縮した合計です。型定義、source map、フォント、入力文書、HTML/CSS は含みません。レンダラーなしの構成は `@bdfkit/viewer` をインストールしません。実際のバンドラーが未使用コードを除けば JS は小さくなります。
+下表は 2026 年 12 月 14 日、TinyGo 0.42.0 と Go 1.27.5 で `npm run build && npm run build:wasm && npm run size:npm` を実行した結果です。各構成で依存パッケージを一度だけ数え、`dist` の実行用 `.js` と `.wasm` の合計を示します。gzip は各ファイルを個別に gzip レベル 9 で圧縮した合計です。型定義、source map、フォント、入力文書、HTML/CSS は含みません。レンダラーなしの構成は `@bdfkit/viewer` をインストールしません。実際のバンドラーが未使用コードを除けば JS は小さくなります。
 
 <!-- npm-size-table -->
 | 構成 | 無圧縮 | gzip | 対象ファイル |
 |---|---:|---:|---:|
-| core + render（低レベル） | 356.7 KiB | 108.5 KiB | 29 |
-| レンダラーのみ | 371.4 KiB | 112.7 KiB | 31 |
-| PDF + EPUB（レンダラーなし） | 13.79 MiB | 6.09 MiB | 4 |
-| PDF + EPUB | 14.15 MiB | 6.20 MiB | 35 |
-| Office + PDF + EPUB（レンダラーなし） | 14.74 MiB | 6.44 MiB | 4 |
-| Office + PDF + EPUB | 15.10 MiB | 6.55 MiB | 35 |
-| All（レンダラーなし） | 20.11 MiB | 8.81 MiB | 4 |
-| All | 20.48 MiB | 8.92 MiB | 35 |
+| core + render（低レベル） | 384.5 KiB | 117.8 KiB | 31 |
+| レンダラーのみ | 412.3 KiB | 125.6 KiB | 33 |
+| PDF + EPUB（レンダラーなし） | 5.75 MiB | 2.08 MiB | 4 |
+| PDF + EPUB | 6.15 MiB | 2.20 MiB | 37 |
+| Office + PDF + EPUB（レンダラーなし） | 8.50 MiB | 3.22 MiB | 4 |
+| Office + PDF + EPUB | 8.90 MiB | 3.34 MiB | 37 |
+| All（レンダラーなし） | 14.34 MiB | 5.74 MiB | 4 |
+| All | 14.74 MiB | 5.87 MiB | 37 |
 <!-- /npm-size-table -->
 
 変換用 Wasm は TinyGo 0.42.0 でビルドしています。`tools/build-npm-converters.mjs` は `tinygo build -target wasm -no-debug` を呼び出し、TinyGo の既定値である `-opt=z` のサイズ最適化を使います。これは小さな言語ランタイムだけではなく、選択した形式のパーサー、レイアウト、ラスタライザー、検索テーブルなどを静的リンクした変換モジュールです。そのため `All` は全変換器を含み、フロントエンドの JavaScript の tree shaking では Wasm 内のコードを削れません。
 
 レンダラーのみの構成なら変換用 Wasm は不要です。ブラウザで変換する場合は小さいプリセットを選ぶか、`--formats` で独自の Wasm を作ります。独自ビルドでは `--without-music` を指定して音楽系変換器を外せます。転送時は `.wasm` を Brotli などの HTTP 圧縮で配信すると、gzip より小さくできます。上表は環境をまたいで再現しやすいよう gzip レベル 9 で計測しています。
 
-上表のファイル数には未使用のエントリも含みます。アプリ側の JS を minify してバンドルした場合、音楽機能を import しない構成は 11.7 KiB（gzip 4.4 KiB）、`@bdfkit/viewer/music` からピアノロールと `MusicPlayer` を import する構成は 29.5 KiB（gzip 10.9 KiB）でした。この比較には描画 Worker と Wasm は含みません。
+上表のファイル数には未使用のエントリも含みます。アプリ側の JS を minify してバンドルした場合、音楽機能を import しない構成は 22.3 KiB（gzip 8.1 KiB）、`@bdfkit/viewer/music` からピアノロールと `MusicPlayer` を import する構成は 40.0 KiB（gzip 14.5 KiB）でした。この比較には描画 Worker と Wasm は含みません。
 
 ## 好きな形式だけを入れた wasm
 

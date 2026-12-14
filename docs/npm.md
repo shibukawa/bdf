@@ -70,26 +70,26 @@ The host application owns its file picker, toolbar, view tabs, zoom controls and
 
 ## Payload sizes
 
-Measured on September 30, 2026 with TinyGo 0.42.0. Run `npm run build && npm run build:wasm && npm run size:npm` to repeat the measurements. The table counts runtime `.js` and `.wasm` files in each profile's `dist` directories, with dependencies counted once. gzip is the sum of individual files compressed with gzip level 9. Type declarations, source maps, fonts, documents, HTML and CSS are excluded. The profiles without a renderer omit `@bdfkit/viewer`. A production bundler may remove unused JavaScript.
+Measured on December 14, 2026 with TinyGo 0.42.0 and Go 1.27.5. Run `npm run build && npm run build:wasm && npm run size:npm` to repeat the measurements. The table counts runtime `.js` and `.wasm` files in each profile's `dist` directories, with dependencies counted once. gzip is the sum of individual files compressed with gzip level 9. Type declarations, source maps, fonts, documents, HTML and CSS are excluded. The profiles without a renderer omit `@bdfkit/viewer`. A production bundler may remove unused JavaScript.
 
 <!-- npm-size-table -->
 | Profile | Uncompressed | gzip | Files |
 |---|---:|---:|---:|
-| core + render (low level) | 356.7 KiB | 108.5 KiB | 29 |
-| Renderer only | 371.4 KiB | 112.7 KiB | 31 |
-| PDF + EPUB (no renderer) | 13.79 MiB | 6.09 MiB | 4 |
-| PDF + EPUB | 14.15 MiB | 6.20 MiB | 35 |
-| Office + PDF + EPUB (no renderer) | 14.74 MiB | 6.44 MiB | 4 |
-| Office + PDF + EPUB | 15.10 MiB | 6.55 MiB | 35 |
-| All (no renderer) | 20.11 MiB | 8.81 MiB | 4 |
-| All | 20.48 MiB | 8.92 MiB | 35 |
+| core + render (low level) | 384.5 KiB | 117.8 KiB | 31 |
+| Renderer only | 412.3 KiB | 125.6 KiB | 33 |
+| PDF + EPUB (no renderer) | 5.75 MiB | 2.08 MiB | 4 |
+| PDF + EPUB | 6.15 MiB | 2.20 MiB | 37 |
+| Office + PDF + EPUB (no renderer) | 8.50 MiB | 3.22 MiB | 4 |
+| Office + PDF + EPUB | 8.90 MiB | 3.34 MiB | 37 |
+| All (no renderer) | 14.34 MiB | 5.74 MiB | 4 |
+| All | 14.74 MiB | 5.87 MiB | 37 |
 <!-- /npm-size-table -->
 
 The converter Wasm files are built with TinyGo 0.42.0. `tools/build-npm-converters.mjs` invokes `tinygo build -target wasm -no-debug`; TinyGo's default `-opt=z` size optimization is used. The Wasm is a statically linked converter module, not only a small language runtime: each selected format contributes its parser, layout code, rasterizer, and lookup data. The `All` preset therefore contains every converter and cannot be reduced by the frontend bundler's JavaScript tree shaking.
 
 The renderer-only profile avoids converter Wasm entirely. When browser conversion is needed, use a narrower preset or build a custom module with `--formats`; `--without-music` removes the music converters from a custom build. For network transfer, serve the `.wasm` with HTTP compression such as Brotli. The table above uses gzip level 9 so that the measurements remain reproducible across environments.
 
-The package file totals include optional entries even when an app does not import them. For minified application JS, the viewer without music was 11.7 KiB (4.4 KiB gzip); importing piano roll and `MusicPlayer` from `@bdfkit/viewer/music` raised this to 29.5 KiB (10.9 KiB gzip). These JS bundle measurements exclude the render Worker and Wasm.
+The package file totals include optional entries even when an app does not import them. For minified application JS, the viewer without music was 22.3 KiB (8.1 KiB gzip); importing piano roll and `MusicPlayer` from `@bdfkit/viewer/music` raised this to 40.0 KiB (14.5 KiB gzip). These JS bundle measurements exclude the render Worker and Wasm.
 
 ## Choose formats yourself
 

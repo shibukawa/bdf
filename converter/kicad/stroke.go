@@ -3,12 +3,13 @@ package kicad
 import (
 	"bufio"
 	"bytes"
-	"compress/gzip"
 	_ "embed"
 	"math"
 	"strings"
 	"sync"
 	"unicode"
+
+	"github.com/klauspost/compress/gzip"
 )
 
 // The stroke font KiCad draws text with by default: NewStroke, one line per

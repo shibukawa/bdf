@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/shibukawa/bdf/converter/internal/ooxml"
+	"github.com/shibukawa/bdf/converter/internal/wordproc/docxdraw"
 )
 
 const limNS = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ` +
@@ -33,7 +34,7 @@ func limDocx(t testing.TB, body, views string) *Result {
 		t.Fatal(err)
 	}
 	opts := &Options{FontDirs: []string{"../../docx/testdata/fonts"}, NoSystemFonts: true, Views: views, NoTextIndex: true}
-	res, err := ConvertDOCX(bytes.NewReader(buf.Bytes()), int64(buf.Len()), opts)
+	res, err := ConvertDOCX(bytes.NewReader(buf.Bytes()), int64(buf.Len()), opts, docxdraw.New)
 	if err != nil {
 		t.Fatal(err)
 	}

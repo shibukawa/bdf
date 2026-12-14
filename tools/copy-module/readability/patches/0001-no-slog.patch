@@ -1,0 +1,44 @@
+diff -ruN base/inspect_node.go cur/inspect_node.go
+--- base/inspect_node.go
++++ cur/inspect_node.go
+@@ -1,10 +1,13 @@
++// Modified for bdf: logs through internal/slog, which logs nothing, instead of
++// log/slog (see internal/readability/README.md).
++
+ package readability
+ 
+ import (
+ 	"fmt"
+-	"log/slog"
+ 	"strings"
+ 
++	"github.com/shibukawa/bdf/internal/readability/internal/slog"
+ 	"golang.org/x/net/html"
+ )
+ 
+diff -ruN base/parser.go cur/parser.go
+--- base/parser.go
++++ cur/parser.go
+@@ -1,3 +1,6 @@
++// Modified for bdf: logs through internal/slog, which logs nothing, instead of
++// log/slog (see internal/readability/README.md).
++
+ package readability
+ 
+ import (
+@@ -5,7 +8,6 @@
+ 	"fmt"
+ 	shtml "html"
+ 	"io"
+-	"log/slog"
+ 	"math"
+ 	nurl "net/url"
+ 	"regexp"
+@@ -16,6 +18,7 @@
+ 
+ 	"github.com/go-shiori/dom"
+ 	"github.com/shibukawa/bdf/internal/readability/internal/re2go"
++	"github.com/shibukawa/bdf/internal/readability/internal/slog"
+ 	"golang.org/x/net/html"
+ 	"golang.org/x/net/html/atom"
+ )

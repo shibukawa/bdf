@@ -25,7 +25,6 @@ import (
 	"github.com/shibukawa/tinygodriver/encoding/xmlro/htmlentity"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
-	"golang.org/x/net/html/charset"
 
 	"github.com/shibukawa/bdf/internal/xmltree"
 	base64 "github.com/shibukawa/tinygodriver/encoding/simdbase64"
@@ -51,16 +50,16 @@ const MaxDepth = 512
 // prefixes are the usual prefixes of the namespaces attributes are in.
 var prefixes = map[string]string{nsXLink: "xlink", nsXML: "xml", nsOPS: "epub", nsXMLNS: "xmlns"}
 
-// Parse parses an HTML or XHTML document. A document is XHTML when its
-// content type says so or it starts with an XML declaration; one that is
-// not well-formed XML is parsed as HTML.
-func Parse(data []byte, contentType string) (*html.Node, error) {
+// Parse parses an HTML or XHTML document in the encodings of cs. A
+// document is XHTML when its content type says so or it starts with an
+// XML declaration; one that is not well-formed XML is parsed as HTML.
+func Parse(data []byte, contentType string, cs Charsets) (*html.Node, error) {
 	if IsXML(data, contentType) {
-		if doc, err := ParseXHTML(data); err == nil {
+		if doc, err := ParseXHTML(data, cs); err == nil {
 			return doc, nil
 		}
 	}
-	return ParseHTML(data, contentType)
+	return ParseHTML(data, contentType, cs)
 }
 
 // IsXML reports whether a document is XML: its content type is an XML
@@ -77,9 +76,14 @@ func IsXML(data []byte, contentType string) bool {
 // charset of its content type or of its meta element, and parses it as
 // HTML, with htmlro: the tree golang.org/x/net/html.Parse builds, at a
 // third of the allocations. A document whose elements nest deeper than
-// MaxDepth is refused.
-func ParseHTML(data []byte, contentType string) (*html.Node, error) {
-	enc, _, certain := DetermineEncoding(data, contentType)
+// MaxDepth is refused. The encodings are those of cs; with nil Charsets, a
+// document that declares another encoding than they know and is not UTF-8
+// is a CharsetError.
+func ParseHTML(data []byte, contentType string, cs Charsets) (*html.Node, error) {
+	enc, _, certain, unknown := determineEncoding(data, contentType, cs)
+	if unknown != "" && !certain && !utf8.Valid(data) {
+		return nil, &CharsetError{Label: unknown}
+	}
 	if !certain && utf8.Valid(data) {
 		enc = nil
 	}
@@ -98,12 +102,13 @@ func ParseHTML(data []byte, contentType string) (*html.Node, error) {
 // "xlink" and "xml" namespaces. An xml:lang attribute also gives the
 // element the lang attribute HTML readers look for. Elements of other
 // namespaces keep their namespace's URL and no atom. The encoding comes
-// from the XML declaration (UTF-8 by default). A document whose elements
-// nest deeper than MaxDepth is refused.
-func ParseXHTML(data []byte) (*html.Node, error) {
+// from the XML declaration (UTF-8 by default), in the encodings of cs (see
+// CharsetReader). A document whose elements nest deeper than MaxDepth is
+// refused.
+func ParseXHTML(data []byte, cs Charsets) (*html.Node, error) {
 	// one level more than the tree may have, so that the document that has
 	// it is refused here
-	r := xmltree.Open(data, xmlro.Options{Entities: htmlentity.Lookup, CharsetReader: charset.NewReaderLabel, MaxDepth: MaxDepth + 1})
+	r := xmltree.Open(data, xmlro.Options{Entities: htmlentity.Lookup, CharsetReader: CharsetReader(cs), MaxDepth: MaxDepth + 1})
 	doc := &html.Node{Type: html.DocumentNode}
 	cur := doc
 	depth := 0

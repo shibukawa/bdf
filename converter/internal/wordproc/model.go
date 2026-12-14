@@ -792,7 +792,7 @@ func (c *converter) runStyle(rp *rprops, link string, darkBG bool) *runStyle {
 		f := rp.fonts[i]
 		if t := rp.themes[i]; t != "" {
 			if th := themeFontRef(t); th != "" {
-				if tf := c.r.ThemeFont(c.main, th, c.eaScript); tf != "" {
+				if tf := c.dw.ThemeFont(c.main, th, c.eaScript); tf != "" {
 					f = tf
 				}
 			}

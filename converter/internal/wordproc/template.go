@@ -12,6 +12,7 @@ import (
 
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/ooxml"
+	"github.com/shibukawa/bdf/converter/internal/wordproc/drawing"
 	"github.com/shibukawa/bdf/form/tag"
 )
 
@@ -79,8 +80,9 @@ const (
 
 // FillDOCX converts a Word document as a template filled with data. It
 // makes the page view alone unless the options ask for more: a form is its
-// pages.
-func FillDOCX(r io.ReaderAt, size int64, t *TemplateData, opts *Options) (*Result, []tag.Field, error) {
+// pages. Its drawings are drawn by the Drawings newDrawings makes
+// (docxdraw.New).
+func FillDOCX(r io.ReaderAt, size int64, t *TemplateData, opts *Options, newDrawings drawing.New) (*Result, []tag.Field, error) {
 	o := Options{}
 	if opts != nil {
 		o = *opts
@@ -92,7 +94,7 @@ func FillDOCX(r io.ReaderAt, size int64, t *TemplateData, opts *Options) (*Resul
 		t = &TemplateData{}
 	}
 	f := newFiller(t)
-	res, err := convertDOCX(r, size, &o, f)
+	res, err := convertDOCX(r, size, &o, f, newDrawings)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -253,7 +255,7 @@ type filler struct {
 }
 
 // injected is a picture of the data as it was stored in the document (see
-// drawingml.Renderer.InjectImage), or why it is left out.
+// drawing.Drawings.InjectImage), or why it is left out.
 type injected struct {
 	rid  string
 	w, h float64
@@ -1410,7 +1412,7 @@ func (f *filler) fillPicture(drawing *ooxml.Node, pt picTag, sc *tag.Scope) (*oo
 			f.c.warnf("%s: the code of %q is left out: %v", at, t.Name, err)
 			return nil, nil
 		}
-		rid = f.c.r.InjectDrawing(func(o *bdf.Object, x, y, w, h float32) {
+		rid = f.c.dw.InjectDrawing(func(o *bdf.Object, x, y, w, h float32) {
 			o.FillColor(bdf.RGB(0, 0, 0))
 			sym.Fill(o, x, y, w, h)
 		})
@@ -1431,7 +1433,7 @@ func (f *filler) fillPicture(drawing *ooxml.Node, pt picTag, sc *tag.Scope) (*oo
 			// (read and stored once: the same picture may be in every item)
 			if data, err := tag.PictureData(f.files, name); err != nil {
 				in.why = "is not read: " + err.Error()
-			} else if in.rid, in.w, in.h, in.ok = f.c.r.InjectImage(data); !in.ok {
+			} else if in.rid, in.w, in.h, in.ok = f.c.dw.InjectImage(data); !in.ok {
 				in.why = "is not a PNG, JPEG, GIF, BMP, WebP or SVG image"
 			}
 			f.loaded[name] = in

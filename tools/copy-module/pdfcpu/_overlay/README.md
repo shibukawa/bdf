@@ -1,12 +1,12 @@
 # pdfcpu, as bdf builds it
 
-This directory is a modified copy of part of [pdfcpu](https://github.com/pdfcpu/pdfcpu), the release named in `UPSTREAM`, written by `go run ./tools/vendor-pdfcpu`. Do not edit it here: the command removes and writes it again. The changes are the patches of `tools/vendor-pdfcpu/patches` and the files of `tools/vendor-pdfcpu/_overlay`.
+This directory is a modified copy of part of [pdfcpu](https://github.com/pdfcpu/pdfcpu), the release named in `UPSTREAM`, written by `go run ./tools/copy-module -name pdfcpu`. Do not edit it here: the command removes and writes it again. The changes are the patches of `tools/copy-module/pdfcpu/patches` and the files of `tools/copy-module/pdfcpu/_overlay`.
 
 pdfcpu is Copyright The pdfcpu Authors and licensed under the Apache License, Version 2.0 (`LICENSE.txt`). The changes and the added files are Copyright The bdf Authors, under the same license. Each changed file says so in a `Modified for bdf` comment after its license header, and each added file in an `Added for bdf` comment.
 
 ## What is copied
 
-The packages bdf links (the list in `tools/vendor-pdfcpu/main.go`), without their tests, the files of the list `excluded` there (see below), the command line tool or the files of the build tag `pdfcpu_eutl` (the certificates of the EU trusted list, which bdf does not build with). The files they embed in other builds are copied with them: `pkg/pdfcpu/model/resources/config.yml` and `Roboto-Regular.ttf`. The import paths `github.com/pdfcpu/pdfcpu/...` are `github.com/shibukawa/bdf/internal/pdfcpu/...`.
+The packages bdf links (the list in `tools/copy-module/main.go`), without their tests, the files of the list `excluded` there (see below), the command line tool or the files of the build tag `pdfcpu_eutl` (the certificates of the EU trusted list, which bdf does not build with). The files they embed in other builds are copied with them: `pkg/pdfcpu/model/resources/config.yml` and `Roboto-Regular.ttf`. The import paths `github.com/pdfcpu/pdfcpu/...` are `github.com/shibukawa/bdf/internal/pdfcpu/...`.
 
 ## What is changed
 
@@ -26,7 +26,7 @@ What bdf does not use is left out, with what it links:
 - `0006-dct-without-gob`: the DCTDecode filter writes the image it decodes as a header and the samples (`pkg/filter/dctimage_bdf.go`) instead of with `encoding/gob`; the extraction of CMYK images reads it back with `filter.DecodeDCTCMYK`.
 - `0007-no-network`: the copy makes no network request and does not import `net` or `net/http` (with them, the TLS, DNS and HTTP code). Links are assessed as pdfcpu does offline (`validate`: none is requested), and the remote images of image boxes are not fetched (`primitives`). The checks of URLs are left, with `internal/netutil.BlockedAddr` on a `netip.Addr`.
 
-- The validation of signatures and the certificates are left out (`excluded` in `tools/vendor-pdfcpu/main.go`: `pkg/api/certificate.go`, `pkg/api/sign.go`, `pkg/pdfcpu/certificate.go`, `pkg/pdfcpu/sign.go`, `pkg/pdfcpu/model/certificate.go`, and the packages `sign` and `pkcs7`), and with them `crypto/x509`, RSA, ECDSA, Ed25519 and ML-DSA. `certificate_bdf.go` in `pkg/pdfcpu` and `pkg/pdfcpu/model` keeps the errors and the variables the rest of pdfcpu names.
+- The validation of signatures and the certificates are left out (`excluded` in `tools/copy-module/main.go`: `pkg/api/certificate.go`, `pkg/api/sign.go`, `pkg/pdfcpu/certificate.go`, `pkg/pdfcpu/sign.go`, `pkg/pdfcpu/model/certificate.go`, and the packages `sign` and `pkcs7`), and with them `crypto/x509`, RSA, ECDSA, Ed25519 and ML-DSA. `certificate_bdf.go` in `pkg/pdfcpu` and `pkg/pdfcpu/model` keeps the errors and the variables the rest of pdfcpu names.
 - `0011-no-installed-fonts`: installing a font, and reading one installed, fail with `font.ErrInstalledFontsUnavailable` (`pkg/font/gob_bdf.go`) instead of writing and reading `encoding/gob` files in the configuration directory, which the copy does not have. The core fonts are not installed fonts.
 
 These, with the changes above, make a program of `converter/pdf` alone 2.8 MB (24%) smaller: 11.52 MB to 8.70 MB (linux/amd64, stripped).
@@ -38,7 +38,7 @@ And the copy builds with TinyGo (the browser converters of the npm packages), wh
 ## Updating
 
 ```sh
-go run ./tools/vendor-pdfcpu -version vX.Y.Z
+go run ./tools/copy-module -name pdfcpu -version vX.Y.Z
 go build ./... && go test ./internal/pdfcpu/... ./converter/...
 ```
 

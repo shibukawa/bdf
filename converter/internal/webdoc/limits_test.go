@@ -18,18 +18,18 @@ func nested(depth int) []byte {
 // document nested deeper is refused, as the HTML parser refuses it: the
 // readers of the tree would need a stack as deep.
 func TestXHTMLDepth(t *testing.T) {
-	doc, err := ParseXHTML(nested(512))
+	doc, err := ParseXHTML(nested(512), nil)
 	if err != nil {
 		t.Fatalf("512 levels: %v", err)
 	}
 	if got := text(doc); got != "x" {
 		t.Errorf("512 levels: text %q", got)
 	}
-	if _, err := ParseXHTML(nested(513)); err == nil {
+	if _, err := ParseXHTML(nested(513), nil); err == nil {
 		t.Errorf("513 levels are read")
 	}
 	// Parse falls back to the HTML parser, which refuses it too
-	if _, err := Parse(nested(513), ""); err == nil {
+	if _, err := Parse(nested(513), "", nil); err == nil {
 		t.Errorf("513 levels are read as HTML")
 	}
 }
@@ -46,7 +46,7 @@ func TestXHTMLTextPieces(t *testing.T) {
 		{`<p>a<!-- c -->d&amp;e&nbsp;f</p>`, "ad&e\u00a0f", "a", 3},
 	} {
 		src := []byte(`<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body>` + c.body + `</body></html>`)
-		doc, err := ParseXHTML(src)
+		doc, err := ParseXHTML(src, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", c.body, err)
 		}
@@ -76,7 +76,7 @@ func TestXHTMLManyPieces(t *testing.T) {
 		strings.Repeat(piece+"<?p?>", pieces) + `</p></body></html>`)
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	doc, err := ParseXHTML(src)
+	doc, err := ParseXHTML(src, nil)
 	runtime.ReadMemStats(&after)
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +106,7 @@ func byIDs(root *html.Node) func(id string) *html.Node {
 func TestSVGDocumentMax(t *testing.T) {
 	path := `<path d="` + strings.Repeat("M0 0L9 9", 200) + `"></path>`
 	root, err := Parse([]byte(`<!DOCTYPE html><body><svg width="0" height="0"><symbol id="big">`+path+`</symbol></svg>`+
-		`<svg id="a" viewBox="0 0 9 9"><use href="#big"></use><image href="p.png"></image></svg>`), "")
+		`<svg id="a" viewBox="0 0 9 9"><use href="#big"></use><image href="p.png"></image></svg>`), "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestSVGDocumentMax(t *testing.T) {
 
 func parseSVG(t *testing.T, content string) *html.Node {
 	t.Helper()
-	root, err := Parse([]byte(`<!DOCTYPE html><body><svg>`+content+`</svg>`), "")
+	root, err := Parse([]byte(`<!DOCTYPE html><body><svg>`+content+`</svg>`), "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestSVGBorrowedNested(t *testing.T) {
 		fmt.Fprintf(&b, `<use href="#g%d"></use>`, i)
 	}
 	b.WriteString(`</svg>`)
-	root, err := Parse([]byte(b.String()), "")
+	root, err := Parse([]byte(b.String()), "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,7 +3,6 @@ package jpx
 import (
 	"bufio"
 	"bytes"
-	"compress/gzip"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -18,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/klauspost/compress/gzip"
 )
 
 var update = flag.Bool("update", false, "regenerate testdata with OpenJPEG (opj_compress, opj_decompress)")

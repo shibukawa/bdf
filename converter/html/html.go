@@ -25,14 +25,15 @@ import (
 	"path/filepath"
 	"strings"
 
-	"codeberg.org/readeck/go-readability/v2"
 	"github.com/shibukawa/bdf"
 	conv "github.com/shibukawa/bdf/converter"
 	"github.com/shibukawa/bdf/converter/internal/webdoc"
 	"github.com/shibukawa/bdf/converter/internal/wordproc"
 	"github.com/shibukawa/bdf/image/imgconv"
+	"github.com/shibukawa/bdf/internal/readability"
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+	"golang.org/x/net/html/charset"
 )
 
 // View selections.
@@ -185,7 +186,8 @@ func ConvertBytes(data []byte, opts *Options) (*Result, error) {
 			res.setBase(m.location)
 		}
 	}
-	doc, err := webdoc.Parse(data, contentType)
+	// web pages come in every encoding: all of the Encoding Standard
+	doc, err := webdoc.Parse(data, contentType, charset.Lookup)
 	if err != nil {
 		return nil, fmt.Errorf("html: %w", err)
 	}

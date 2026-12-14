@@ -534,7 +534,7 @@ func (c *converter) themeColor(name string) (bdf.Color, bool) {
 		name = m
 	}
 	if s, ok := scheme[name]; ok {
-		return c.r.ThemeColor(c.main, s)
+		return c.dw.ThemeColor(c.main, s)
 	}
 	return 0, false
 }

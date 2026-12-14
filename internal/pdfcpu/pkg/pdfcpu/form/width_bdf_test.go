@@ -26,8 +26,8 @@ import (
 )
 
 // TestWideRanges checks wideRanges against golang.org/x/text/width: run
-// go run ./tools/vendor-pdfcpu after updating it, and update the table if
-// this fails.
+// go run ./tools/copy-module -name pdfcpu after updating it, and update
+// the table if this fails.
 func TestWideRanges(t *testing.T) {
 	for r := rune(0); r <= unicode.MaxRune; r++ {
 		k := width.LookupRune(r).Kind()

@@ -478,8 +478,8 @@ xmlns:enc="http://www.w3.org/2001/04/xmlenc#"><enc:EncryptedData><enc:Encryption
 }
 
 // An EPUB 2 publication: opf: attributes, an XHTML 1.1 chapter with
-// entities, a chapter that is not well-formed, one in Shift_JIS, one that
-// is a picture.
+// entities, a chapter that is not well-formed, one in Shift_JIS (left out:
+// content documents are UTF-8 or UTF-16), one that is a picture.
 func TestEPUB2(t *testing.T) {
 	sjis, _ := japanese.ShiftJIS.NewEncoder().String(`<?xml version="1.0" encoding="Shift_JIS"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>s</title></head><body><p>日本語の文書</p></body></html>`)
 	opf := `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="BookId">
@@ -507,7 +507,8 @@ func TestEPUB2(t *testing.T) {
 		dc.Date.First() != "2001" || dc.Modified.First() != "2002-03-04" {
 		t.Errorf("metadata %+v", dc)
 	}
-	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "b.html: not well-formed XML") {
+	if len(res.Warnings) != 2 || !strings.Contains(res.Warnings[0], "b.html: not well-formed XML") ||
+		res.Warnings[1] != `OEBPS/s.html: the encoding "Shift_JIS" is not supported: content documents are UTF-8 or UTF-16; left out` {
 		t.Errorf("warnings %q", res.Warnings)
 	}
 	pages := viewPages(t, r, "pages")
@@ -515,10 +516,13 @@ func TestEPUB2(t *testing.T) {
 	for _, p := range pages {
 		all += p.text + "\n"
 	}
-	for _, s := range []string{"A — B", "Prefixed MathML: a_1", "Broken\nmarkup", "日本語の文書"} {
+	for _, s := range []string{"A — B", "Prefixed MathML: a_1", "Broken\nmarkup"} {
 		if !strings.Contains(all, s) {
 			t.Errorf("missing %q in %q", s, all)
 		}
+	}
+	if strings.Contains(all, "日本語の文書") {
+		t.Errorf("the Shift_JIS chapter is in %q", all)
 	}
 	if last := pages[len(pages)-1]; len(last.images) != 1 || res.Images != 1 {
 		t.Errorf("the picture in the spine: %+v", last)
