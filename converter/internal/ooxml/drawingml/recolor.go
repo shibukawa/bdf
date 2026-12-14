@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/shibukawa/bdf/converter/internal/ooxml"
-	"github.com/shibukawa/bdf/internal/tiff"
 	"github.com/shibukawa/bdf/image/imgconv"
+	"github.com/shibukawa/bdf/internal/tiff"
 )
 
 // recolor is the chain of per-pixel effects of a blip (a:clrChange,

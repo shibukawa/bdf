@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/shibukawa/bdf"
-	"github.com/shibukawa/bdf/internal/tiff"
 	"github.com/shibukawa/bdf/image/imgconv"
+	"github.com/shibukawa/bdf/internal/tiff"
 )
 
 // TestTIFFForeignData replaces the PNG picture of flow.vsdx with TIFF

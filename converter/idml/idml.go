@@ -33,10 +33,10 @@ import (
 	"github.com/shibukawa/bdf/converter/internal/fontset"
 	"github.com/shibukawa/bdf/converter/internal/ooxml"
 	"github.com/shibukawa/bdf/converter/internal/ooxml/drawingml"
-	"github.com/shibukawa/bdf/internal/tiff"
 	"github.com/shibukawa/bdf/converter/internal/xmp"
 	"github.com/shibukawa/bdf/image/imgconv"
 	"github.com/shibukawa/bdf/internal/fontdb"
+	"github.com/shibukawa/bdf/internal/tiff"
 	base64 "github.com/shibukawa/tinygodriver/encoding/simdbase64"
 )
 

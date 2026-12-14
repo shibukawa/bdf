@@ -9,8 +9,8 @@ import (
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/cad"
 	"github.com/shibukawa/bdf/converter/internal/canvas"
-	"github.com/shibukawa/bdf/internal/tiff"
 	"github.com/shibukawa/bdf/image/imgconv"
+	"github.com/shibukawa/bdf/internal/tiff"
 )
 
 // bitReader reads the packed colour lists of the binary encoding.

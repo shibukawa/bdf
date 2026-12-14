@@ -5,10 +5,10 @@ import (
 	"io"
 	"math"
 
+	"github.com/shibukawa/bdf/image/imgconv"
 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/filter"
 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/model"
 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
-	"github.com/shibukawa/bdf/image/imgconv"
 )
 
 // Thin helpers over pdfcpu's object model. All of them tolerate missing or

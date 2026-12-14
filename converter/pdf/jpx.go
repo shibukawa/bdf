@@ -4,8 +4,8 @@ import (
 	"image"
 	"image/color"
 
-	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 	"github.com/shibukawa/bdf/converter/internal/jpx"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 )
 
 // loadJPX decodes a JPXDecode image. The image dictionary's colour space

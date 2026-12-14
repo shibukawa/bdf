@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/filter"
-	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/model"
-	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/convtest"
 	"github.com/shibukawa/bdf/image/imgconv"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/filter"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/model"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 )
 
 // Damaged and hostile files: what a file states (sizes, counts, references

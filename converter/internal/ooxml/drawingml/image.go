@@ -11,8 +11,8 @@ import (
 
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/metafile"
-	"github.com/shibukawa/bdf/internal/tiff"
 	"github.com/shibukawa/bdf/image/imgconv"
+	"github.com/shibukawa/bdf/internal/tiff"
 	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/webp"
 )

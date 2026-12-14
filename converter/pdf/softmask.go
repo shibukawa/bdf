@@ -1,8 +1,8 @@
 package pdf
 
 import (
-	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 	"github.com/shibukawa/bdf"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 )
 
 // softMask is an ExtGState /SMask: a transparency group whose alpha or
