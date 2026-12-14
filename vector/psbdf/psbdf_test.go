@@ -50,7 +50,12 @@ func ghostscript(t testing.TB, file string) []*image.RGBA {
 	cmd := exec.Command(gs, "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=png16m", "-r72", "-dTextAlphaBits=4", "-dGraphicsAlphaBits=4",
 		"-sOutputFile="+filepath.Join(dir, "p%d.png"), "-")
 	cmd.Stdin = strings.NewReader(file)
-	if out, err := cmd.CombinedOutput(); err != nil || len(out) > 0 {
+	out, err := cmd.CombinedOutput()
+	// Ghostscript 10.06 and 10.07 report this when they close the output
+	// device, after the pages are written, for documents that are drawn
+	// right: it is about their own devices, not the file
+	out = bytes.ReplaceAll(out, []byte("Error: finalizing subclassing device while child refcount > 1\n"), nil)
+	if err != nil || len(out) > 0 {
 		t.Fatalf("Ghostscript: %v\n%s", err, out)
 	}
 	var pages []*image.RGBA
