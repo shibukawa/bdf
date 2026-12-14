@@ -15,10 +15,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/pdfcpu/pdfcpu/pkg/api"
-	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
-	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
-	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/api"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/model"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 	"github.com/shibukawa/bdf"
 	conv "github.com/shibukawa/bdf/converter" // the name converter is taken by the conversion state
 	"github.com/shibukawa/bdf/image/imgconv"

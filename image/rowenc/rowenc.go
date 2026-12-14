@@ -37,6 +37,13 @@ const (
 	// The PNG is of a palette of the two colours at a bit a pixel, the
 	// TIFF of a bit a pixel with 0 black (min-is-black).
 	Bilevel
+	// CMYK is 8 bits an ink, as *image.CMYK: the TIFF is of separated
+	// (CMYK) pixels. A PNG cannot hold it.
+	CMYK
+	// NRGBA is 8 bits a channel with unassociated (not premultiplied)
+	// alpha, as *image.NRGBA holds them: the PNG is of colour type RGBA,
+	// the TIFF of RGB with an unassociated alpha sample.
+	NRGBA
 )
 
 // Options configures a Writer.
@@ -82,7 +89,7 @@ func newRower(width, height int, kind Kind) (*rower, error) {
 	if width > 1<<30 || height > 1<<30 {
 		return nil, errors.New("rowenc: the image is too large")
 	}
-	if kind < RGBA || kind > Bilevel {
+	if kind < RGBA || kind > NRGBA {
 		return nil, fmt.Errorf("rowenc: unknown kind %d", kind)
 	}
 	r := &rower{width: width, height: height, kind: kind}
@@ -93,7 +100,7 @@ func newRower(width, height int, kind Kind) (*rower, error) {
 // rowBytes is the bytes of a row in the file.
 func (r *rower) rowBytes() int {
 	switch r.kind {
-	case RGBA:
+	case RGBA, CMYK, NRGBA:
 		return 4 * r.width
 	case Gray:
 		return r.width
@@ -146,6 +153,24 @@ func (r *rower) each(rows image.Image, png bool, fn func(row []byte) error) erro
 					r.row[i], r.row[i+1], r.row[i+2], r.row[i+3] = c.R, c.G, c.B, c.A
 				}
 			}
+			return nil
+		}
+	case CMYK:
+		img, ok := rows.(*image.CMYK)
+		if !ok {
+			return fmt.Errorf("rowenc: CMYK rows are %T", rows)
+		}
+		pack = func(y int) error {
+			copy(r.row, img.Pix[(y-b.Min.Y)*img.Stride+4*(b.Min.X-img.Rect.Min.X):][:4*r.width])
+			return nil
+		}
+	case NRGBA:
+		img, ok := rows.(*image.NRGBA)
+		if !ok {
+			return fmt.Errorf("rowenc: NRGBA rows are %T", rows)
+		}
+		pack = func(y int) error {
+			copy(r.row, img.Pix[(y-b.Min.Y)*img.Stride+4*(b.Min.X-img.Rect.Min.X):][:4*r.width])
 			return nil
 		}
 	case Gray:

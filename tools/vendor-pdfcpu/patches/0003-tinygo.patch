@@ -1,0 +1,133 @@
+diff -ruN base/internal/fileutil/write.go cur/internal/fileutil/write.go
+--- base/internal/fileutil/write.go
++++ cur/internal/fileutil/write.go
+@@ -14,10 +14,11 @@
+ limitations under the License.
+ */
+ 
++// Modified for bdf: the random text comes from fileutil.RandomText, as crypto/rand.Text is not in TinyGo (see internal/pdfcpu/README.md).
++
+ package fileutil
+ 
+ import (
+-	"crypto/rand"
+ 	"errors"
+ 	"fmt"
+ 	"os"
+@@ -38,7 +39,7 @@
+ 	if err != nil && !errors.Is(err, os.ErrNotExist) {
+ 		return nil, err
+ 	}
+-	tmp := filepath.Join(filepath.Dir(name), "."+filepath.Base(name)+".tmp-"+rand.Text())
++	tmp := filepath.Join(filepath.Dir(name), "."+filepath.Base(name)+".tmp-"+RandomText())
+ 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+ 	if err != nil {
+ 		return nil, err
+diff -ruN base/pkg/api/attach.go cur/pkg/api/attach.go
+--- base/pkg/api/attach.go
++++ cur/pkg/api/attach.go
+@@ -14,6 +14,8 @@
+ 	limitations under the License.
+ */
+ 
++// Modified for bdf: files are compared with sameFile, as os.SameFile is not in TinyGo (see internal/pdfcpu/README.md).
++
+ package api
+ 
+ import (
+@@ -404,7 +406,7 @@
+ 		if err != nil {
+ 			return "", err
+ 		}
+-		if os.SameFile(fi, rfi) {
++		if sameFile(fi, rfi) {
+ 			return r.id, nil
+ 		}
+ 	}
+diff -ruN base/pkg/api/cut.go cur/pkg/api/cut.go
+--- base/pkg/api/cut.go
++++ cur/pkg/api/cut.go
+@@ -14,12 +14,13 @@
+ limitations under the License.
+ */
+ 
++// Modified for bdf: the random text comes from fileutil.RandomText, as crypto/rand.Text is not in TinyGo (see internal/pdfcpu/README.md).
++
+ package api
+ 
+ import (
+ 	"bufio"
+ 	"context"
+-	"crypto/rand"
+ 	"errors"
+ 	"fmt"
+ 	"io"
+@@ -176,7 +177,7 @@
+ }
+ 
+ func createCutTemporaryOutput(dir, pattern string) (cutOutputFile, error) {
+-	name := strings.Replace(pattern, "*", rand.Text(), 1)
++	name := strings.Replace(pattern, "*", fileutil.RandomText(), 1)
+ 	return os.OpenFile(filepath.Join(dir, name), os.O_RDWR|os.O_CREATE|os.O_EXCL, 0666)
+ }
+ 
+diff -ruN base/pkg/api/file.go cur/pkg/api/file.go
+--- base/pkg/api/file.go
++++ cur/pkg/api/file.go
+@@ -14,6 +14,8 @@
+ limitations under the License.
+ */
+ 
++// Modified for bdf: files are compared with sameFile, as os.SameFile is not in TinyGo (see internal/pdfcpu/README.md).
++
+ package api
+ 
+ import (
+@@ -265,7 +267,7 @@
+ 		}
+ 		return false, fmt.Errorf("stat input: %w", err)
+ 	}
+-	return os.SameFile(inInfo, outInfo), nil
++	return sameFile(inInfo, outInfo), nil
+ }
+ 
+ func copyStream(c context.Context, dst io.Writer, src io.Reader) error {
+diff -ruN base/pkg/pdfcpu/io.go cur/pkg/pdfcpu/io.go
+--- base/pkg/pdfcpu/io.go
++++ cur/pkg/pdfcpu/io.go
+@@ -14,6 +14,8 @@
+ limitations under the License.
+ */
+ 
++// Modified for bdf: files are compared with sameFile, as os.SameFile is not in TinyGo (see internal/pdfcpu/README.md).
++
+ package pdfcpu
+ 
+ import (
+@@ -205,7 +207,7 @@
+ 	}
+ 	sourceInfo, sourceErr := from.Stat()
+ 	destinationInfo, destinationErr := os.Stat(destFilename)
+-	if sourceErr == nil && destinationErr == nil && os.SameFile(sourceInfo, destinationInfo) {
++	if sourceErr == nil && destinationErr == nil && sameFile(sourceInfo, destinationInfo) {
+ 		return true, from.Close()
+ 	}
+ 	to, err := createStagedFile(destFilename)
+diff -ruN base/pkg/pdfcpu/primitives/imageBoxLocal.go cur/pkg/pdfcpu/primitives/imageBoxLocal.go
+--- base/pkg/pdfcpu/primitives/imageBoxLocal.go
++++ cur/pkg/pdfcpu/primitives/imageBoxLocal.go
+@@ -1,3 +1,5 @@
++//go:build !tinygo
++
+ /*
+ Copyright 2026 The pdfcpu Authors.
+ 
+@@ -14,6 +16,8 @@
+ limitations under the License.
+ */
+ 
++// Modified for bdf: not built by TinyGo, which has no os.Root; imageBoxLocal_tinygo.go refuses local images instead, as this file does on js (see internal/pdfcpu/README.md).
++
+ package primitives
+ 
+ import (

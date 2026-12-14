@@ -3,7 +3,7 @@ package pdf
 import (
 	"math"
 
-	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 )
 
 // pdfFunction evaluates PDF functions of type 0 (sampled), 2 (exponential),

@@ -6,7 +6,7 @@ import (
 	"strconv"
 
 	"github.com/shibukawa/bdf/converter"
-	"github.com/shibukawa/bdf/converter/internal/tiff"
+	"github.com/shibukawa/bdf/internal/tiff"
 )
 
 func init() {

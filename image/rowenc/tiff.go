@@ -16,8 +16,9 @@ var (
 // TIFF writes a TIFF file from the rows of an image (see Writer): not
 // compressed, in one strip, with the directory before the pixels, so
 // that the file is written in order without seeking. The pixels are 8
-// bits a sample (RGB with an associated alpha sample for RGBA, gray), or
-// a bit a pixel with 0 black for Bilevel.
+// bits a sample (RGB with an associated alpha sample for RGBA, RGB with
+// an unassociated one for NRGBA, CMYK, gray), or a bit a pixel with 0
+// black for Bilevel.
 type TIFF struct {
 	w      io.Writer
 	r      *rower
@@ -71,8 +72,10 @@ func NewTIFF(w io.Writer, width, height int, kind Kind, opts *Options) (*TIFF, e
 	}
 	samples, bits, photometric := uint16(1), []uint16{8}, uint16(1) // min-is-black
 	switch kind {
-	case RGBA:
+	case RGBA, NRGBA:
 		samples, bits, photometric = 4, []uint16{8, 8, 8, 8}, 2 // RGB
+	case CMYK:
+		samples, bits, photometric = 4, []uint16{8, 8, 8, 8}, 5 // separated
 	case Bilevel:
 		bits = []uint16{1}
 	}
@@ -92,8 +95,13 @@ func NewTIFF(w io.Writer, width, height int, kind Kind, opts *Options) (*TIFF, e
 		{284, typShort, 1, short(1)}, // chunky
 		{296, typShort, 1, short(2)}, // inches
 	}
-	if kind == RGBA {
+	switch kind {
+	case CMYK:
+		entries = append(entries, entry{332, typShort, 1, short(1)}) // InkSet: CMYK
+	case RGBA:
 		entries = append(entries, entry{338, typShort, 1, short(1)}) // associated alpha
+	case NRGBA:
+		entries = append(entries, entry{338, typShort, 1, short(2)}) // unassociated alpha
 	}
 	// the header, the directory, the values after it, then the pixels
 	ifd := uint32(8)

@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/shibukawa/bdf/converter/internal/ooxml"
-	"github.com/shibukawa/bdf/converter/internal/tiff"
+	"github.com/shibukawa/bdf/internal/tiff"
 	"github.com/shibukawa/bdf/image/imgconv"
 )
 

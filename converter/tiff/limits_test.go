@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/shibukawa/bdf/converter/internal/tiff"
+	"github.com/shibukawa/bdf/internal/tiff"
 )
 
 // made builds a classic little-endian TIFF: the header, data (at offset 8),
@@ -78,5 +78,5 @@ func TestLimits(t *testing.T) {
 		t.Errorf("%d pages, warnings %q", len(p), res.Warnings)
 	}
 	// (how many pages a file of a shared, deflated strip has decoded,
-	// converter/internal/tiff's tests count)
+	// internal/tiff's tests count)
 }

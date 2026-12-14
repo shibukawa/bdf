@@ -1,0 +1,59 @@
+diff -ruN base/pkg/filter/dctDecode.go cur/pkg/filter/dctDecode.go
+--- base/pkg/filter/dctDecode.go
++++ cur/pkg/filter/dctDecode.go
+@@ -14,11 +14,12 @@
+ limitations under the License.
+ */
+ 
++// Modified for bdf: the decoded image is written by encodeDCTImage (dctimage_bdf.go) instead of encoding/gob (see internal/pdfcpu/README.md).
++
+ package filter
+ 
+ import (
+ 	"bytes"
+-	"encoding/gob"
+ 	"image/jpeg"
+ 	"io"
+ 
+@@ -77,9 +78,7 @@
+ 	if limit := f.decodeLimit(-1); limit >= 0 {
+ 		w = &decodeLimitWriter{w: &b, remaining: limit}
+ 	}
+-	enc := gob.NewEncoder(w)
+-
+-	if err := enc.Encode(im); err != nil {
++	if err := encodeDCTImage(w, im); err != nil {
+ 		return nil, err
+ 	}
+ 
+diff -ruN base/pkg/pdfcpu/writeImage.go cur/pkg/pdfcpu/writeImage.go
+--- base/pkg/pdfcpu/writeImage.go
++++ cur/pkg/pdfcpu/writeImage.go
+@@ -16,11 +16,12 @@
+ 
+ // Modified for bdf: TIFF images are written by github.com/shibukawa/bdf/image/rowenc instead of github.com/hhrutter/tiff (see internal/pdfcpu/README.md).
+ 
++// Modified for bdf: CMYK images of the DCTDecode filter are read by filter.DecodeDCTCMYK instead of encoding/gob (see internal/pdfcpu/README.md).
++
+ package pdfcpu
+ 
+ import (
+ 	"bytes"
+-	"encoding/gob"
+ 	"errors"
+ 	"fmt"
+ 	"image"
+@@ -1119,11 +1120,8 @@
+ }
+ 
+ func renderCMYKToPng(im *PDFImage) (io.Reader, string, error) {
+-	bb := bytes.NewReader(im.sd.Content)
+-	dec := gob.NewDecoder(bb)
+-
+-	var img image.CMYK
+-	if err := dec.Decode(&img); err != nil {
++	img, err := filter.DecodeDCTCMYK(im.sd.Content)
++	if err != nil {
+ 		return nil, "", err
+ 	}
+ 

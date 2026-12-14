@@ -14,7 +14,7 @@ jobs:
       - id: go
         uses: ./.github/actions/go
         with:
-          go-version: "1.27.3" # the patch with the fix of GO-2026-6809 (crypto/x509), after 6617 and 6612/6613, which the runner's cache lacks
+          go-version: "1.27.5" # the patch with the fixes of GO-2026-7051 and 7052 (net/http, HTTP/2), after 6809 (crypto/x509), 6617 and 6612/6613, which the runner's cache lacks
       # Go 1.27's unreachable analyzer flags the goto-shaped bodies of the
       # generated codec (image/imgconv/internal/webpw), so that check is off.
       - run: go vet -unreachable=false ./...
@@ -248,7 +248,7 @@ jobs:
       - id: go
         uses: ./.github/actions/go
         with:
-          go-version: "1.27.3"
+          go-version: "1.27.5"
       - name: CUPS, ippeveprinter, Avahi and Ghostscript
         uses: ./.github/actions/apt
         with:
@@ -278,7 +278,7 @@ jobs:
       - id: go
         uses: ./.github/actions/go
         with:
-          go-version: "1.27.3"
+          go-version: "1.27.5"
       - run: go vet ./print/... && go test ./print/...
       - if: "!cancelled()"
         uses: ./.github/actions/go-save
@@ -288,7 +288,9 @@ jobs:
           since: ${{ steps.go.outputs.since }}
   web:
     if: github.event_name == 'push' || contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
-    runs-on: ubuntu-latest
+    # Playwright 1.56 installs no Chromium on Ubuntu 26.04, which
+    # ubuntu-latest became ("does not support chromium on ubuntu26.04-x64")
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -355,7 +357,7 @@ jobs:
       - if: steps.changed.outputs.build == 'true'
         uses: actions/setup-go@v7
         with:
-          go-version: "1.27.3"
+          go-version: "1.27.5"
           cache: false # TinyGo builds without GOCACHE, and it fetches only the modules of the preset
       - if: steps.changed.outputs.build == 'true'
         uses: acifani/setup-tinygo@v3

@@ -9,6 +9,7 @@ import (
 	"math/rand"
 	"testing"
 
+	bdftiff "github.com/shibukawa/bdf/internal/tiff"
 	"golang.org/x/image/tiff"
 )
 
@@ -315,5 +316,65 @@ func TestPackBits(t *testing.T) {
 				t.Fatalf("%d pixels (gray %v): %x, want %x", w, gray, got, want)
 			}
 		}
+	}
+}
+
+// TestTIFFOfCMYKAndNRGBA checks the kinds pdfcpu writes TIFF files of:
+// CMYK inks and colours with an unassociated alpha, read back as they
+// were given (by bdf's reader: golang.org/x/image/tiff reads no CMYK).
+func TestTIFFOfCMYKAndNRGBA(t *testing.T) {
+	rng := rand.New(rand.NewSource(2))
+	for _, size := range [][2]int{{1, 1}, {7, 3}, {33, 70}} {
+		r := image.Rect(0, 0, size[0], size[1])
+		cmyk, nrgba := image.NewCMYK(r), image.NewNRGBA(r)
+		rng.Read(cmyk.Pix)
+		rng.Read(nrgba.Pix)
+		for _, tc := range []struct {
+			kind Kind
+			img  image.Image
+		}{{CMYK, cmyk}, {NRGBA, nrgba}} {
+			var buf bytes.Buffer
+			if err := Encode(&buf, "tiff", tc.img, tc.kind, nil); err != nil {
+				t.Fatal(err)
+			}
+			f, err := bdftiff.Open(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, damaged, err := f.IFDs[0].Decode()
+			if err != nil || damaged {
+				t.Fatalf("%dx%d kind %d: %v (damaged %v)", size[0], size[1], tc.kind, err, damaged)
+			}
+			var pix []byte
+			switch g := got.(type) {
+			case *image.CMYK:
+				pix = g.Pix
+			case *image.NRGBA:
+				pix = g.Pix
+			}
+			wantPix := cmyk.Pix
+			if tc.kind == NRGBA {
+				wantPix = nrgba.Pix
+			}
+			if !bytes.Equal(pix, wantPix) {
+				t.Errorf("%dx%d kind %d: read back as %T with other pixels", size[0], size[1], tc.kind, got)
+			}
+		}
+	}
+	if _, err := NewPNG(&bytes.Buffer{}, 4, 4, CMYK, nil); err == nil {
+		t.Error("a PNG of CMYK")
+	}
+	nrgba := image.NewNRGBA(image.Rect(0, 0, 5, 4))
+	rng.Read(nrgba.Pix)
+	var buf bytes.Buffer
+	if err := Encode(&buf, "png", nrgba, NRGBA, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := png.Decode(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g, ok := got.(*image.NRGBA); !ok || !bytes.Equal(g.Pix, nrgba.Pix) {
+		t.Errorf("the PNG of NRGBA reads back as %T with other pixels", got)
 	}
 }

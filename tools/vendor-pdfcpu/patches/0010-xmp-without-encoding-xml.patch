@@ -1,0 +1,29 @@
+diff -ruN base/pkg/pdfcpu/read.go cur/pkg/pdfcpu/read.go
+--- base/pkg/pdfcpu/read.go
++++ cur/pkg/pdfcpu/read.go
+@@ -14,13 +14,14 @@
+ limitations under the License.
+ */
+ 
++// Modified for bdf: a plaintext metadata stream is recognized by model.ValidXMPMeta (bdf's XML reader) instead of encoding/xml (see internal/pdfcpu/README.md).
++
+ package pdfcpu
+ 
+ import (
+ 	"bufio"
+ 	"bytes"
+ 	"context"
+-	"encoding/xml"
+ 	"errors"
+ 	"fmt"
+ 	"io"
+@@ -3338,8 +3339,7 @@
+ 		return false
+ 	}
+ 
+-	var x model.XMPMeta
+-	return xml.Unmarshal(probe.Content, &x) == nil
++	return model.ValidXMPMeta(probe.Content)
+ }
+ 
+ func decryptStreamContent(ctx *model.Context, sd *types.StreamDict, objNr, genNr int) error {

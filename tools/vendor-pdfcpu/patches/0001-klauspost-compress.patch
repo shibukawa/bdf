@@ -1,0 +1,61 @@
+diff -ruN base/pkg/filter/flateDecode.go cur/pkg/filter/flateDecode.go
+--- base/pkg/filter/flateDecode.go
++++ cur/pkg/filter/flateDecode.go
+@@ -14,18 +14,20 @@
+ limitations under the License.
+ */
+ 
++// Modified for bdf: zlib and flate of github.com/klauspost/compress instead of the standard library (see internal/pdfcpu/README.md).
++
+ package filter
+ 
+ import (
+ 	"bytes"
+-	stdflate "compress/flate"
+-	"compress/zlib"
+ 	"errors"
+ 	"fmt"
+ 	"io"
+ 	"slices"
+ 	"sync"
+ 
++	kpflate "github.com/klauspost/compress/flate"
++	"github.com/klauspost/compress/zlib"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/log"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/safemath"
+ )
+@@ -155,7 +157,7 @@
+ 
+ // IsCorruptFlateInput reports whether err contains a Flate corrupt-input error.
+ func IsCorruptFlateInput(err error) bool {
+-	var corruptInputErr stdflate.CorruptInputError
++	var corruptInputErr kpflate.CorruptInputError
+ 	return errors.As(err, &corruptInputErr)
+ }
+ 
+diff -ruN base/pkg/pdfcpu/model/xreftable.go cur/pkg/pdfcpu/model/xreftable.go
+--- base/pkg/pdfcpu/model/xreftable.go
++++ cur/pkg/pdfcpu/model/xreftable.go
+@@ -14,12 +14,13 @@
+ 	limitations under the License.
+ */
+ 
++// Modified for bdf: zlib of github.com/klauspost/compress instead of the standard library (see internal/pdfcpu/README.md).
++
+ package model
+ 
+ import (
+ 	"bufio"
+ 	"bytes"
+-	"compress/zlib"
+ 	"context"
+ 	"encoding/hex"
+ 	"errors"
+@@ -34,6 +35,7 @@
+ 	"strings"
+ 	"time"
+ 
++	"github.com/klauspost/compress/zlib"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/internal/contextutil"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/filter"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/font"

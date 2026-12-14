@@ -4,7 +4,7 @@ import (
 	"image"
 	"image/color"
 
-	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
+	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 	"github.com/shibukawa/bdf/converter/internal/jpx"
 )
 

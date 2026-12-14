@@ -26,7 +26,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.27.3" # the patch with the fix of GO-2026-6809 (crypto/x509), after 6617 and 6612/6613, which the runner's cache lacks; the wasm job of ci.yml builds with it too
+          go-version: "1.27.5" # the patch with the fixes of GO-2026-7051 and 7052 (net/http, HTTP/2), after 6809 (crypto/x509), 6617 and 6612/6613, which the runner's cache lacks; the wasm job of ci.yml builds with it too
           cache: false # a cache saved by a tag is restored by nothing else
 
       - uses: acifani/setup-tinygo@v3
@@ -113,7 +113,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.27.3" # the patch with the fix of GO-2026-6809 (crypto/x509), after 6617 and 6612/6613, which the runner's cache lacks; the wasm job of ci.yml builds with it too
+          go-version: "1.27.5" # the patch with the fixes of GO-2026-7051 and 7052 (net/http, HTTP/2), after 6809 (crypto/x509), 6617 and 6612/6613, which the runner's cache lacks; the wasm job of ci.yml builds with it too
           cache: false # a cache saved by a tag is restored by nothing else
 
       - name: write the conformance suite

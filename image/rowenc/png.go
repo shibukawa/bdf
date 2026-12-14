@@ -3,6 +3,7 @@ package rowenc
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"hash/adler32"
 	"hash/crc32"
 	"image"
@@ -78,6 +79,9 @@ const chunkBytes = 256 << 10
 // NewPNG returns a writer of a PNG file of width × height pixels of a
 // kind to w (see Options).
 func NewPNG(w io.Writer, width, height int, kind Kind, opts *Options) (*PNG, error) {
+	if kind == CMYK {
+		return nil, errors.New("rowenc: a PNG cannot hold CMYK pixels")
+	}
 	r, err := newRower(width, height, kind)
 	if err != nil {
 		return nil, err
@@ -99,7 +103,7 @@ func NewPNG(w io.Writer, width, height int, kind Kind, opts *Options) (*PNG, err
 	}
 	threads = max(1, min(threads, maxThreads))
 	p := &PNG{w: w, r: r, level: level, threads: threads, bpp: 1}
-	if kind == RGBA {
+	if kind == RGBA || kind == NRGBA {
 		p.bpp = 4
 	}
 	if _, err := w.Write([]byte("\x89PNG\r\n\x1a\n")); err != nil {
@@ -109,7 +113,7 @@ func NewPNG(w io.Writer, width, height int, kind Kind, opts *Options) (*PNG, err
 	binary.BigEndian.PutUint32(ihdr[0:4], uint32(width))
 	binary.BigEndian.PutUint32(ihdr[4:8], uint32(height))
 	switch kind {
-	case RGBA:
+	case RGBA, NRGBA:
 		ihdr[8], ihdr[9] = 8, 6
 	case Gray:
 		ihdr[8], ihdr[9] = 8, 0

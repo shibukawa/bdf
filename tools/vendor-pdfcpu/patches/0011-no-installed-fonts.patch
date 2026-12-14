@@ -1,0 +1,75 @@
+diff -ruN base/pkg/font/install.go cur/pkg/font/install.go
+--- base/pkg/font/install.go
++++ cur/pkg/font/install.go
+@@ -15,13 +15,14 @@
+ */
+ 
+ // Package font provides support for TrueType fonts.
++// Modified for bdf: installed fonts are read and written through decodeInstalled and encodeInstalled (gob_bdf.go), which refuse them, instead of with encoding/gob (see internal/pdfcpu/README.md).
++
+ package font
+ 
+ import (
+ 	"bytes"
+ 	"context"
+ 	"encoding/binary"
+-	"encoding/gob"
+ 	"errors"
+ 	"fmt"
+ 	"io"
+@@ -1083,7 +1084,7 @@
+ 	return gobPersistenceOperations{
+ 		createTemp: os.CreateTemp,
+ 		encode: func(f *os.File, fd ttf) error {
+-			return gob.NewEncoder(f).Encode(fd)
++			return encodeInstalled(f, fd)
+ 		},
+ 		chmod:   func(f *os.File, mode os.FileMode) error { return f.Chmod(mode) },
+ 		sync:    func(f *os.File) error { return f.Sync() },
+@@ -1171,8 +1172,7 @@
+ 			err = errors.Join(err, fmt.Errorf("close %s: %w", fileName, closeErr))
+ 		}
+ 	}()
+-	dec := gob.NewDecoder(f)
+-	if err := dec.Decode(fd); err != nil {
++	if err := decodeInstalled(f, fd); err != nil {
+ 		return fmt.Errorf("decode %s: %w: %w", fileName, ErrInvalidFontData, err)
+ 	}
+ 	if err := validateDecodedTTF(*fd, func() error { return nil }); err != nil {
+diff -ruN base/pkg/font/metrics.go cur/pkg/font/metrics.go
+--- base/pkg/font/metrics.go
++++ cur/pkg/font/metrics.go
+@@ -14,11 +14,12 @@
+ limitations under the License.
+ */
+ 
++// Modified for bdf: installed fonts are read and written through decodeInstalled and encodeInstalled (gob_bdf.go), which refuse them, instead of with encoding/gob (see internal/pdfcpu/README.md).
++
+ package font
+ 
+ import (
+ 	"context"
+-	"encoding/gob"
+ 	"errors"
+ 	"fmt"
+ 	"io"
+@@ -405,8 +406,7 @@
+ 			err = errors.Join(err, fmt.Errorf("close font metrics %s: %w", fileName, closeErr))
+ 		}
+ 	}()
+-	dec := gob.NewDecoder(cancellationReader{checkCanceled: checkCanceled, reader: f})
+-	if err := dec.Decode(fd); err != nil {
++	if err := decodeInstalled(cancellationReader{checkCanceled: checkCanceled, reader: f}, fd); err != nil {
+ 		return fmt.Errorf("decode font metrics %s: %w: %w", fileName, ErrInvalidFontData, err)
+ 	}
+ 	if err := validateTTFLight(*fd, checkCanceled); err != nil {
+@@ -434,8 +434,7 @@
+ 		}
+ 	}()
+ 	fd := ttf{}
+-	dec := gob.NewDecoder(cancellationReader{checkCanceled: c.Err, reader: f})
+-	if err := dec.Decode(&fd); err != nil {
++	if err := decodeInstalled(cancellationReader{checkCanceled: c.Err, reader: f}, &fd); err != nil {
+ 		return nil, fmt.Errorf("decode installed font %s: %w: %w", fn, ErrInvalidFontData, err)
+ 	}
+ 	if err := validateDecodedTTF(fd, c.Err); err != nil {

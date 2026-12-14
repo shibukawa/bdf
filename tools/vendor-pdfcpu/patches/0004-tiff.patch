@@ -1,0 +1,244 @@
+diff -ruN base/pkg/pdfcpu/model/image.go cur/pkg/pdfcpu/model/image.go
+--- base/pkg/pdfcpu/model/image.go
++++ cur/pkg/pdfcpu/model/image.go
+@@ -14,11 +14,12 @@
+ limitations under the License.
+ */
+ 
++// Modified for bdf: TIFF images are read by github.com/shibukawa/bdf/internal/tiff instead of github.com/hhrutter/tiff (see internal/pdfcpu/README.md).
++
+ package model
+ 
+ import (
+ 	"bytes"
+-	"encoding/binary"
+ 	"errors"
+ 	"fmt"
+ 	"image"
+@@ -32,10 +33,10 @@
+ 	"path/filepath"
+ 	"strings"
+ 
+-	"github.com/hhrutter/tiff"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/filter"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/safemath"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
++	bdftiff "github.com/shibukawa/bdf/internal/tiff"
+ 	_ "golang.org/x/image/webp"
+ )
+ 
+@@ -1044,29 +1045,41 @@
+ 	return []ImageResource{ir}, err
+ }
+ 
+-func decodeTIFFPage(xRefTable *XRefTable, buf *bytes.Reader, currentOffset int64) (image.Image, error) {
+-	c, err := tiff.DecodeConfigAt(buf, currentOffset)
++func decodeTIFFPage(xRefTable *XRefTable, d *bdftiff.IFD) (image.Image, error) {
++	c, err := d.Config()
+ 	if err != nil {
+-		return nil, fmt.Errorf("decode TIFF configuration at offset %d: %w", currentOffset, err)
++		return nil, fmt.Errorf("decode TIFF configuration: %w", err)
+ 	}
+ 	if err := validateImageResourceLimits(xRefTable, c); err != nil {
+-		return nil, fmt.Errorf("validate TIFF image at offset %d: %w", currentOffset, err)
++		return nil, fmt.Errorf("validate TIFF image: %w", err)
++	}
++	img, damaged, err := d.Decode()
++	if err == nil && damaged {
++		err = bdftiff.ErrDamaged
+ 	}
+-	img, err := tiff.DecodeAt(buf, currentOffset)
+ 	if err != nil {
+-		return nil, fmt.Errorf("decode TIFF image at offset %d: %w", currentOffset, err)
++		return nil, fmt.Errorf("decode TIFF image: %w", err)
+ 	}
+ 	b := img.Bounds()
+ 	if b.Dx() != c.Width || b.Dy() != c.Height {
+ 		return nil, fmt.Errorf("decoded TIFF dimensions %dx%d, expected %dx%d", b.Dx(), b.Dy(), c.Width, c.Height)
+ 	}
++	// bdf's reader returns a bilevel page as a palette of black and
++	// white; the image is gray, as the reader pdfcpu used returned it
++	if p, ok := img.(*image.Paletted); ok && len(p.Palette) == 2 && p.Palette[0] == (color.Gray{0}) && p.Palette[1] == (color.Gray{255}) {
++		g := image.NewGray(p.Rect)
++		for i, v := range p.Pix {
++			g.Pix[i] = 255 * v
++		}
++		img = g
++	}
+ 	return img, nil
+ }
+ 
+-func decodeImage(xRefTable *XRefTable, buf *bytes.Reader, currentOffset int64, gray, sepia bool, byteOrder binary.ByteOrder, imgResources *[]ImageResource) (int64, error) {
+-	img, err := decodeTIFFPage(xRefTable, buf, currentOffset)
++func decodeImage(xRefTable *XRefTable, d *bdftiff.IFD, gray, sepia bool, imgResources *[]ImageResource) error {
++	img, err := decodeTIFFPage(xRefTable, d)
+ 	if err != nil {
+-		return 0, err
++		return err
+ 	}
+ 
+ 	if gray {
+@@ -1087,93 +1100,51 @@
+ 
+ 	imgBuf, softMask, bpc, cs, err := createImageBuf(xRefTable, img, nil, "tiff")
+ 	if err != nil {
+-		return 0, err
++		return err
+ 	}
+ 
+ 	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+ 
+ 	sd, err := createImageStreamDict(xRefTable, imgBuf, softMask, w, h, bpc, "tiff", cs)
+ 	if err != nil {
+-		return 0, err
++		return err
+ 	}
+ 
+ 	indRef, err := xRefTable.IndRefForNewObject(*sd)
+ 	if err != nil {
+-		return 0, err
++		return err
+ 	}
+ 
+ 	res := Resource{ID: "Im0", IndRef: indRef}
+ 	ir := ImageResource{Res: res, Width: w, Height: h}
+ 	*imgResources = append(*imgResources, ir)
+-
+-	if _, err := buf.Seek(currentOffset, io.SeekStart); err != nil {
+-		return 0, err
+-	}
+-
+-	var numEntries uint16
+-	if err := binary.Read(buf, byteOrder, &numEntries); err != nil {
+-		return 0, err
+-	}
+-
+-	if _, err := buf.Seek(int64(numEntries)*12, io.SeekCurrent); err != nil {
+-		return 0, err
+-	}
+-
+-	var nextIFDOffset uint32
+-	if err := binary.Read(buf, byteOrder, &nextIFDOffset); err != nil {
+-		return 0, err
+-	}
+-
+-	return int64(nextIFDOffset), nil
++	return nil
+ }
+ 
+ // maxTIFFPages bounds the number of image resources created from a single TIFF input.
+ const maxTIFFPages = 10_000
+ 
+ func createImageResourcesForTIFF(xRefTable *XRefTable, bb bytes.Buffer, gray, sepia bool) ([]ImageResource, error) {
+-	imgResources := []ImageResource{}
+-
+-	buf := bytes.NewReader(bb.Bytes())
+-
+-	var header [8]byte
+-	if _, err := io.ReadFull(buf, header[:]); err != nil {
++	data := bb.Bytes()
++	f, err := bdftiff.Open(bytes.NewReader(data), int64(len(data)))
++	if err != nil {
+ 		return nil, err
+ 	}
+-
+-	var byteOrder binary.ByteOrder
+-	if string(header[:2]) == "II" {
+-		byteOrder = binary.LittleEndian
+-	} else if string(header[:2]) == "MM" {
+-		byteOrder = binary.BigEndian
+-	} else {
+-		return nil, fmt.Errorf("invalid TIFF byte order")
+-	}
+-
+-	firstIFDOffset := byteOrder.Uint32(header[4:])
+-	if firstIFDOffset < 8 || firstIFDOffset >= uint32(bb.Len()) {
+-		return nil, fmt.Errorf("invalid TIFF file: no valid IFD")
++	if f.ChainErr != nil {
++		return nil, f.ChainErr
+ 	}
+ 
+-	off := int64(firstIFDOffset)
+-	visited := map[int64]bool{}
+ 	pageLimit := maxTIFFPages
+ 	if xRefTable.Conf != nil && xRefTable.Conf.Limits.MaxObjectCount < pageLimit {
+ 		pageLimit = xRefTable.Conf.Limits.MaxObjectCount
+ 	}
+-	for off != 0 {
+-		if off >= int64(bb.Len()) {
+-			return nil, fmt.Errorf("invalid TIFF IFD offset %d", off)
+-		}
+-		if visited[off] {
+-			return nil, fmt.Errorf("cyclic TIFF IFD offset %d", off)
+-		}
+-		if len(imgResources) >= pageLimit {
+-			return nil, fmt.Errorf("TIFF page count exceeds limit %d", pageLimit)
+-		}
+-		visited[off] = true
+-		var err error
+-		off, err = decodeImage(xRefTable, buf, off, gray, sepia, byteOrder, &imgResources)
+-		if err != nil {
++	if len(f.IFDs) > pageLimit {
++		return nil, fmt.Errorf("TIFF page count exceeds limit %d", pageLimit)
++	}
++
++	imgResources := []ImageResource{}
++	for _, d := range f.IFDs {
++		if err := decodeImage(xRefTable, d, gray, sepia, &imgResources); err != nil {
+ 			return nil, err
+ 		}
+ 	}
+diff -ruN base/pkg/pdfcpu/writeImage.go cur/pkg/pdfcpu/writeImage.go
+--- base/pkg/pdfcpu/writeImage.go
++++ cur/pkg/pdfcpu/writeImage.go
+@@ -14,6 +14,8 @@
+ limitations under the License.
+ */
+ 
++// Modified for bdf: TIFF images are written by github.com/shibukawa/bdf/image/rowenc instead of github.com/hhrutter/tiff (see internal/pdfcpu/README.md).
++
+ package pdfcpu
+ 
+ import (
+@@ -28,7 +30,7 @@
+ 	"math"
+ 	"strings"
+ 
+-	"github.com/hhrutter/tiff"
++	"github.com/shibukawa/bdf/image/rowenc"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/filter"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/log"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/model"
+@@ -425,7 +427,7 @@
+ 	}
+ 
+ 	var buf bytes.Buffer
+-	if err := tiff.Encode(&buf, img, nil); err != nil {
++	if err := encodeTIFF(&buf, img); err != nil {
+ 		return nil, "", err
+ 	}
+ 
+@@ -777,7 +779,7 @@
+ 	}
+ 
+ 	var buf bytes.Buffer
+-	if err := tiff.Encode(&buf, img, nil); err != nil {
++	if err := encodeTIFF(&buf, img); err != nil {
+ 		return nil, "", err
+ 	}
+ 
+@@ -1197,3 +1199,14 @@
+ 	_, err = Write(r, fileName, true)
+ 	return fileName, err
+ }
++
++// encodeTIFF writes img, an *image.CMYK or *image.NRGBA, as a TIFF file
++// with github.com/shibukawa/bdf/image/rowenc (not compressed, as
++// github.com/hhrutter/tiff wrote it with no options).
++func encodeTIFF(w io.Writer, img image.Image) error {
++	kind := rowenc.CMYK
++	if _, ok := img.(*image.NRGBA); ok {
++		kind = rowenc.NRGBA
++	}
++	return rowenc.Encode(w, "tiff", img, kind, nil)
++}

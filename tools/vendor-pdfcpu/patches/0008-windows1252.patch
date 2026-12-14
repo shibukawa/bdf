@@ -1,0 +1,45 @@
+diff -ruN base/pkg/pdfcpu/font/fontDict.go cur/pkg/pdfcpu/font/fontDict.go
+--- base/pkg/pdfcpu/font/fontDict.go
++++ cur/pkg/pdfcpu/font/fontDict.go
+@@ -15,6 +15,8 @@
+ */
+ 
+ // Package font creates and manages PDF font dictionaries and resources.
++// Modified for bdf: WinAnsi codes 0x80 to 0x9F are decoded with a table of Windows-1252 instead of golang.org/x/text/encoding/charmap (see internal/pdfcpu/README.md).
++
+ package font
+ 
+ import (
+@@ -32,8 +34,6 @@
+ 	"time"
+ 	"unicode/utf16"
+ 
+-	"golang.org/x/text/encoding/charmap"
+-
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/internal/contextutil"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/internal/corefont/metrics"
+ 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/font"
+@@ -988,11 +988,22 @@
+ 		return 0x2d // WinAnsi uses hyphen, not the CP1252 soft hyphen.
+ 	}
+ 	if code >= 0x80 && code <= 0x9f {
+-		return uint32(charmap.Windows1252.DecodeByte(byte(code)))
++		return uint32(windows1252[code-0x80])
+ 	}
+ 	return uint32(code)
+ }
+ 
++// windows1252 is what Windows-1252 decodes 0x80 to 0x9F to (as
++// golang.org/x/text/encoding/charmap does: U+FFFD for the codes it leaves
++// unassigned, which winAnsiCodePoint maps first). The rest of it is
++// Latin-1.
++var windows1252 = [32]uint16{
++	0x20AC, 0xFFFD, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
++	0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0xFFFD, 0x017D, 0xFFFD,
++	0xFFFD, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
++	0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0xFFFD, 0x017E, 0x0178,
++}
++
+ // Widths returns the WinAnsiEncoding widths for a TrueType FontDict.
+ func Widths(xRefTable *model.XRefTable, ttf font.TTFLight, first, last int) (*types.IndirectRef, error) {
+ 	fontName := ttfFontName(ttf, "")
