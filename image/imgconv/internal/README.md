@@ -4,7 +4,7 @@
 wasi-sdk and translated to pure Go with
 [shibukawa/wasm2go-fork](https://github.com/shibukawa/wasm2go-fork) (branch
 `pgmem`). No cgo and no wasm runtime are needed; building with
-`-tags bdf_noconv` leaves it out entirely.
+`-tags bdf_nowebpenc` (or `bdf_noconv`) leaves it out entirely.
 
 The translation uses the fork's options that keep a regenerated tree
 diff-friendly: `-symbol-names` (functions are named after the wasm name

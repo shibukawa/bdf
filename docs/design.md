@@ -144,7 +144,9 @@ Office ファイルを直接 BDF にするには Word 相当のレイアウト�
 | タグ | 効果 |
 |---|---|
 | （なし） | WebP 可逆・非可逆を同梱 |
-| `bdf_noconv` | コーデックを一切リンクしない（WOFF2 の Brotli エンコーダも含む。§3.3）。Convert を指定しても Keep として動き、`ErrNotAvailable` を返す。tinygo でブラウザ向けに wasm 化するときはこれを使う |
+| `bdf_noconv` | コーデックを一切リンクしない（WOFF2 の Brotli エンコーダも含む。§3.3）。Convert を指定しても Keep として動き、`ErrNotAvailable` を返す。tinygo でブラウザ向けに wasm 化するときはこれを使う。ブラウザ向けの構成なので、外すものはこれから増えうる |
+| `bdf_nowebpenc` | WebP のエンコーダだけを外す（意味はこれに固定）。Convert は Keep として動く。変換するほかのプログラムが、出力が少し大きくなる代わりに小さく（約 1.2 MB）、速くなるように使う |
+| `bdf_nowoff2enc` | WOFF2 の Brotli エンコーダだけを外す（意味はこれに固定。WOFF2 の読み込みは残る）。フォントは TTF/OTF のまま格納する（約 1.2 MB） |
 
 **測定（1024×768、純 Go、4 コアのコンテナ）**
 
@@ -162,7 +164,7 @@ Office ファイルを直接 BDF にするには Word 相当のレイアウト�
 - 品質 11 は 9 より 20〜30 倍遅いのに数 % しか縮まないので、表の合計が 1MiB を超えるとき（サブセット化しないフォント）は 9 にする。6MB の CJK フォントで 23 秒 → 2 秒。
 - 出力は fontTools と同じ大きさ（DejaVu Sans 760KB → 259KB、fontTools は 259KB）。テストでは変換した glyf を逆変換して全グリフの点・フラグ・命令・bbox が元と一致することを確かめ、fontTools と Chromium（OTS）で読めることも確認した。
 - PDF のフィクスチャでは、フォントが大半を占める文書で .bdf 全体が chrome-doc 104KB → 35KB、chrome-slides 127KB → 47KB になった。
-- `bdf_noconv` と `-no-woff2`（`Options.NoWOFF2`）では TTF/OTF のまま格納する。コンテナは WOFF/WOFF2 以外のフォント Part を deflate-raw で圧縮するので、その場合も無圧縮にはならない。
+- `bdf_noconv`、`bdf_nowoff2enc` と `-no-woff2`（`Options.NoWOFF2`）では TTF/OTF のまま格納する。コンテナは WOFF/WOFF2 以外のフォント Part を deflate-raw で圧縮するので、その場合も無圧縮にはならない。
 
 **同梱の wasm はスカラーでビルドしている**（測定の結果）。wasm SIMD を有効にした 2 種類のビルド（clang の自動ベクトル化のみ、および emscripten の SSE 互換ヘッダで libwebp 自身の SSE2/SSE4.1 経路を有効化したもの）を、wasm2go の純 Go モードと asm バックエンド（`-fuse-loops`、SIMD 命令 10,866 箇所をインライン展開）で変換して比べたが、いずれもスカラーより遅かった。v128 を `[2]uint64` の組で運ぶこれらのバックエンドでは、4×4〜16×16 ブロック単位の短い SIMD カーネルの命令 1 つごとに汎用レジスタとの往復が入り、ベクトル化の利得を上回る。
 

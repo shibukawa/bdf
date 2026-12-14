@@ -5,7 +5,9 @@
 // AVIF, SVG) are kept, and PNG/JPEG/GIF/BMP are re-encoded as WebP when
 // that makes them smaller; otherwise the original bytes are kept. Lossless sources stay lossless unless they look like
 // photographs. The codecs are pure Go (see internal/README.md); building
-// with -tags bdf_noconv leaves them out and Convert behaves like Keep.
+// with -tags bdf_nowebpenc leaves out the WebP encoder, and Convert behaves
+// like Keep. bdf_nowebpenc means only that; bdf_noconv (the browser's build)
+// leaves it out too, with the WOFF2 encoder.
 //
 // Raster inputs whose size on the page is known (a scanned page) are also
 // capped in resolution, in either mode: Options.FitSize says how far to scale
@@ -90,8 +92,8 @@ type Result struct {
 }
 
 // ErrNotAvailable is returned in Convert mode when the codecs were left out
-// of the build (-tags bdf_noconv).
-var ErrNotAvailable = errors.New("imgconv: codecs not compiled in (bdf_noconv)")
+// of the build (-tags bdf_nowebpenc or bdf_noconv).
+var ErrNotAvailable = errors.New("imgconv: codecs not compiled in (bdf_nowebpenc or bdf_noconv)")
 
 // Sniff returns the format of encoded image bytes, or "".
 func Sniff(b []byte) string {

@@ -67,7 +67,7 @@ type Options struct {
 	// NoSubset embeds whole fonts instead of the glyphs in use.
 	NoSubset bool
 	// NoWOFF2 stores embedded fonts as TrueType/OpenType instead of WOFF2
-	// (builds tagged bdf_noconv never produce WOFF2).
+	// (builds tagged bdf_nowoff2enc or bdf_noconv never produce WOFF2).
 	NoWOFF2 bool
 	// IgnoreFSType embeds fonts whose OS/2 fsType forbids embedding or
 	// subsetting. Set it only when you hold the rights to embed the fonts.

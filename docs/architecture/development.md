@@ -10,10 +10,11 @@ Tests check the current behavior: successful input, invalid input, boundary cond
 go test ./...                          # every package
 go run ./cmd/bdf demo out.bdf          # write the fixture document
 go build -tags bdf_noconv ./...        # without the image/WOFF2 codecs (the browser build's profile)
+go build -tags bdf_nowebpenc,bdf_nowoff2enc ./...  # without the WebP and WOFF2 encoders only (a smaller program that converts)
 GOEXPERIMENT=simd go build ./...       # Go 1.27, amd64/arm64: SIMD codec variants (amd64 needs AVX2)
 ```
 
-`bdf_noconv` leaves out the codecs the browser doesn't need (see [design.md §2](../design.md#2-go-と-wasm-について)). CI builds and tests this configuration separately, so a change that only works with them compiled in won't surface until CI unless you check it locally too.
+`bdf_noconv` leaves out the codecs the browser doesn't need (see [design.md §2](../design.md#2-go-と-wasm-について)); being the browser's profile, it may leave out more later. `bdf_nowebpenc` and `bdf_nowoff2enc` leave out the WebP encoder and the WOFF2 (Brotli) encoder, and mean only that: a program that converts and wants to be smaller (about 1.2 MB each; images are kept as they are and fonts as TTF/OTF) uses them. CI builds and tests this configuration separately, so a change that only works with them compiled in won't surface until CI unless you check it locally too.
 
 ## TypeScript
 
