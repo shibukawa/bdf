@@ -1,10 +1,11 @@
 package kicad
 
 import (
-	"encoding/json"
+	"github.com/shibukawa/bdf/internal/minijson"
 	"math"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -23,32 +24,8 @@ func (c *conv) readProject(in *input) {
 	if in.proData == nil {
 		return
 	}
-	var pro struct {
-		TextVariables map[string]string `json:"text_variables"`
-		Schematic     struct {
-			PageLayout string `json:"page_layout_descr_file"`
-			Drawing    struct {
-				LineThickness *float64 `json:"default_line_thickness"` // mils
-				TextOffset    *float64 `json:"text_offset_ratio"`
-				LabelSize     *float64 `json:"label_size_ratio"`
-				PinSymbolSize *float64 `json:"pin_symbol_size"` // mils
-				JunctionSize  *int     `json:"junction_size_choice"`
-				DashRatio     *float64 `json:"dashed_lines_dash_length_ratio"`
-				GapRatio      *float64 `json:"dashed_lines_gap_length_ratio"`
-			} `json:"drawing"`
-			Meta struct {
-				Version int `json:"version"`
-			} `json:"meta"`
-		} `json:"schematic"`
-		NetSettings struct {
-			Classes []struct {
-				Name      string   `json:"name"`
-				WireWidth *float64 `json:"wire_width"` // mils
-				BusWidth  *float64 `json:"bus_width"`
-			} `json:"classes"`
-		} `json:"net_settings"`
-	}
-	if err := json.Unmarshal(in.proData, &pro); err != nil {
+	pro, err := readPro(in.proData)
+	if err != nil {
 		c.warnf("%s: %v", in.pro, err)
 		return
 	}
@@ -219,4 +196,187 @@ func unescape(s string) string {
 		return s
 	}
 	return escapeRe.ReplaceAllStringFunc(s, func(m string) string { return escapes[m[1:len(m)-1]] })
+}
+
+// project is what the converter reads of a .kicad_pro file.
+type project struct {
+	TextVariables map[string]string `json:"text_variables"`
+	Schematic     struct {
+		PageLayout string `json:"page_layout_descr_file"`
+		Drawing    struct {
+			LineThickness *float64 `json:"default_line_thickness"` // mils
+			TextOffset    *float64 `json:"text_offset_ratio"`
+			LabelSize     *float64 `json:"label_size_ratio"`
+			PinSymbolSize *float64 `json:"pin_symbol_size"` // mils
+			JunctionSize  *int     `json:"junction_size_choice"`
+			DashRatio     *float64 `json:"dashed_lines_dash_length_ratio"`
+			GapRatio      *float64 `json:"dashed_lines_gap_length_ratio"`
+		} `json:"drawing"`
+		Meta struct {
+			Version int `json:"version"`
+		} `json:"meta"`
+	} `json:"schematic"`
+	NetSettings struct {
+		Classes []netClass `json:"classes"`
+	} `json:"net_settings"`
+}
+
+type netClass struct {
+	Name      string   `json:"name"`
+	WireWidth *float64 `json:"wire_width"` // mils
+	BusWidth  *float64 `json:"bus_width"`
+}
+
+// readPro reads a .kicad_pro file as json.Unmarshal reads it into a
+// project (without encoding/json: project_test.go compares them).
+func readPro(b []byte) (*project, error) {
+	var pro project
+	d := minijson.NewDecoder(b)
+	if d.Open('{', "main.project") {
+		for first := true; d.Next('{', first); first = false {
+			switch minijson.Pick(d.Name, "text_variables", "schematic", "net_settings") {
+			case "text_variables":
+				if d.Null() {
+					pro.TextVariables = nil
+					break
+				}
+				if d.Peek() == '{' && pro.TextVariables == nil {
+					pro.TextVariables = map[string]string{}
+				}
+				if d.Open('{', "map[string]string") {
+					for first := true; d.Next('{', first); first = false {
+						name, v := d.Name, ""
+						if d.String(&v) == nil {
+							pro.TextVariables[name] = v
+						}
+					}
+				}
+			case "schematic":
+				readSchematic(d, &pro)
+			case "net_settings":
+				if !d.Open('{', "struct") {
+					break
+				}
+				for first := true; d.Next('{', first); first = false {
+					if minijson.Pick(d.Name, "classes") == "" {
+						d.Skip()
+						continue
+					}
+					readClasses(d, &pro.NetSettings.Classes)
+				}
+			default:
+				d.Skip()
+			}
+		}
+	}
+	if err := d.End(); err != nil {
+		return nil, err
+	}
+	return &pro, nil
+}
+
+func readSchematic(d *minijson.Decoder, pro *project) {
+	if !d.Open('{', "struct") {
+		return
+	}
+	sch := &pro.Schematic
+	for first := true; d.Next('{', first); first = false {
+		switch minijson.Pick(d.Name, "page_layout_descr_file", "drawing", "meta") {
+		case "page_layout_descr_file":
+			d.String(&sch.PageLayout)
+		case "drawing":
+			if !d.Open('{', "struct") {
+				break
+			}
+			dr := &sch.Drawing
+			for first := true; d.Next('{', first); first = false {
+				switch minijson.Pick(d.Name, "default_line_thickness", "text_offset_ratio", "label_size_ratio", "pin_symbol_size", "junction_size_choice", "dashed_lines_dash_length_ratio", "dashed_lines_gap_length_ratio") {
+				case "default_line_thickness":
+					d.FloatPtr(&dr.LineThickness, 64, "float64")
+				case "text_offset_ratio":
+					d.FloatPtr(&dr.TextOffset, 64, "float64")
+				case "label_size_ratio":
+					d.FloatPtr(&dr.LabelSize, 64, "float64")
+				case "pin_symbol_size":
+					d.FloatPtr(&dr.PinSymbolSize, 64, "float64")
+				case "junction_size_choice":
+					if d.Null() {
+						dr.JunctionSize = nil
+						break
+					}
+					var n int64
+					if dr.JunctionSize != nil {
+						n = int64(*dr.JunctionSize)
+					}
+					if d.Int(&n, strconv.IntSize, "int") == nil {
+						v := int(n)
+						dr.JunctionSize = &v
+					}
+				case "dashed_lines_dash_length_ratio":
+					d.FloatPtr(&dr.DashRatio, 64, "float64")
+				case "dashed_lines_gap_length_ratio":
+					d.FloatPtr(&dr.GapRatio, 64, "float64")
+				default:
+					d.Skip()
+				}
+			}
+		case "meta":
+			if !d.Open('{', "struct") {
+				break
+			}
+			for first := true; d.Next('{', first); first = false {
+				if minijson.Pick(d.Name, "version") == "" {
+					d.Skip()
+					continue
+				}
+				n := int64(sch.Meta.Version)
+				if d.Int(&n, strconv.IntSize, "int") == nil {
+					sch.Meta.Version = int(n)
+				}
+			}
+		default:
+			d.Skip()
+		}
+	}
+}
+
+// readClasses reads the net classes as encoding/json reads a slice: the
+// elements there are decoded into, [] is empty, null is nil.
+func readClasses(d *minijson.Decoder, cs *[]netClass) {
+	if d.Null() {
+		*cs = nil
+		return
+	}
+	v, n := *cs, 0
+	if d.Open('[', "[]struct") {
+		for first := true; d.Next('[', first); first = false {
+			if n >= len(v) {
+				v = append(v, netClass{})
+			}
+			c := &v[n]
+			n++
+			if !d.Open('{', "struct") {
+				continue
+			}
+			for first := true; d.Next('{', first); first = false {
+				switch minijson.Pick(d.Name, "name", "wire_width", "bus_width") {
+				case "name":
+					d.String(&c.Name)
+				case "wire_width":
+					d.FloatPtr(&c.WireWidth, 64, "float64")
+				case "bus_width":
+					d.FloatPtr(&c.BusWidth, 64, "float64")
+				default:
+					d.Skip()
+				}
+			}
+		}
+	}
+	if d.Err() != nil {
+		return
+	}
+	if v == nil {
+		v = []netClass{}
+	}
+	*cs = v[:n]
 }

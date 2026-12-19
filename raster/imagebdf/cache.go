@@ -2,7 +2,6 @@ package imagebdf
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"image"
 	"math"
 	"strings"
@@ -123,7 +122,18 @@ func (r *Renderer) imageKey(kind byte, source any, region bdf.Rect, w, h int, sc
 	if plain || r.images.limit <= 0 || !finiteCacheNumbers(float64(region.X), float64(region.Y), float64(region.W), float64(region.H), scale) {
 		return imageKey{}, false
 	}
-	data, err := json.Marshal(source)
+	var data []byte
+	var err error
+	switch x := source.(type) {
+	case *bdf.Page:
+		data, err = x.AppendJSON(nil)
+	case *bdf.View:
+		data, err = x.AppendJSON(nil)
+	case bdf.Hash:
+		data = x[:]
+	default:
+		return imageKey{}, false
+	}
 	if err != nil {
 		return imageKey{}, false
 	}

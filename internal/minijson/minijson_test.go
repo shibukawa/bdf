@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"math"
 	"math/rand/v2"
+	"reflect"
 	"testing"
+
+	"github.com/shibukawa/bdf/internal/minijson/jsontest"
 )
 
 func TestString(t *testing.T) {
@@ -103,5 +106,47 @@ func TestSkip(t *testing.T) {
 	deep := bytes.Repeat([]byte("["), MaxDepth+1)
 	if NewDecoder(deep).Skip() == nil {
 		t.Error("too deep")
+	}
+}
+
+// TestAny reads and writes values as encoding/json does into and from an
+// any.
+func TestAny(t *testing.T) {
+	rng := rand.New(rand.NewPCG(9, 10))
+	seeds := []string{`{"a":[1,2.5,-3e2,"x",true,null,{"b":{}}],"c":"<&>","a":0}`, `[[],[[]],{"k":[{}]}]`, `"é😀"`, `1e400`, `{"x":1,"X":2}`, `[1,`, `{"a" 1}`}
+	for i := range 20000 {
+		b := []byte(seeds[rng.IntN(len(seeds))])
+		if i%2 == 1 {
+			if json.Valid(b) {
+				b = jsontest.Mutate(rng, b)
+			}
+		}
+		var want, got any
+		werr := json.Unmarshal(b, &want)
+		d := NewDecoder(b)
+		gerr := d.Any(&got)
+		if gerr == nil {
+			gerr = d.End()
+		}
+		if (werr == nil) != (gerr == nil) || werr == nil && !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: %#v %v, want %#v %v", b, got, gerr, want, werr)
+		}
+		if werr != nil {
+			continue
+		}
+		wb, _ := json.Marshal(want)
+		var w Writer
+		if !w.Any(want) || !bytes.Equal(w.B, wb) {
+			t.Fatalf("%s: wrote %s, want %s", b, w.B, wb)
+		}
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		enc.Encode(want)
+		w = Writer{NoHTML: true}
+		w.Any(want)
+		if string(w.B)+"\n" != buf.String() {
+			t.Fatalf("%s: wrote %s without HTML escapes, want %s", b, w.B, buf.String())
+		}
 	}
 }

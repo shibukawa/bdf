@@ -1,7 +1,7 @@
 package drawio
 
 import (
-	"encoding/json"
+	"github.com/shibukawa/bdf/internal/minijson"
 	"math"
 	"strconv"
 	"strings"
@@ -278,8 +278,8 @@ func (v *graphView) getAllConnectionConstraints(terminal *cellState) []*connecti
 	if !ok {
 		return nil
 	}
-	var raw [][]any
-	if json.Unmarshal([]byte(s), &raw) != nil {
+	raw, ok := jsonArrays(s)
+	if !ok {
 		return nil
 	}
 	var out []*connectionConstraint
@@ -687,4 +687,29 @@ func jsRound(x float64) float64 {
 		r++
 	}
 	return r
+}
+
+// jsonArrays reads JSON as json.Unmarshal reads it into a [][]any: false
+// for JSON that is not, or not an array of arrays (or nulls).
+func jsonArrays(s string) ([][]any, bool) {
+	var v any
+	d := minijson.NewDecoder([]byte(s))
+	if d.Any(&v) != nil || d.End() != nil {
+		return nil, false
+	}
+	top, ok := v.([]any)
+	if !ok {
+		return nil, v == nil
+	}
+	out := make([][]any, len(top))
+	for i, e := range top {
+		switch x := e.(type) {
+		case nil:
+		case []any:
+			out[i] = x
+		default:
+			return nil, false
+		}
+	}
+	return out, true
 }

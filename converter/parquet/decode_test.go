@@ -11,6 +11,7 @@ import (
 
 	"github.com/klauspost/compress/snappy"
 	kzstd "github.com/klauspost/compress/zstd"
+	bdfsnappy "github.com/shibukawa/bdf/internal/snappy"
 )
 
 func TestThrift(t *testing.T) {
@@ -381,7 +382,7 @@ func TestSnappy(t *testing.T) {
 		}
 	}
 	// a copy that reaches before the start
-	if err := snappyBlock(make([]byte, 5), []byte{5, 0x01 | 1<<2, 9}); err == nil {
+	if err := bdfsnappy.Block(make([]byte, 5), []byte{5, 0x01 | 1<<2, 9}); err == nil {
 		t.Error("bad offset: no error")
 	}
 }
