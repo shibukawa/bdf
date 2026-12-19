@@ -19,18 +19,28 @@ import (
 	"unicode/utf8"
 
 	"github.com/shibukawa/bdf/encoding/htmlro"
-	"golang.org/x/text/encoding"
-	"golang.org/x/text/encoding/unicode"
+	"github.com/shibukawa/bdf/internal/codepage"
 )
 
 // Charsets looks up an encoding by a label of the Encoding Standard, as
-// golang.org/x/net/html/charset.Lookup does (which is one): the encoding
+// golang.org/x/net/html/charset.Lookup does (codepage.Lookup with its name
+// is one): the encoding
 // and its canonical name, or nil for a label it does not know. nil
 // Charsets know UTF-8, UTF-16 and windows-1252 (with its labels, among
 // them iso-8859-1 and us-ascii, as the standard has them) only.
-type Charsets func(label string) (e encoding.Encoding, name string)
+type Charsets func(label string) (e *codepage.Encoding, name string)
 
-func (cs Charsets) lookup(label string) (encoding.Encoding, string) {
+// AllCharsets are every encoding of the Encoding Standard, by its labels,
+// as golang.org/x/net/html/charset.Lookup has them (codepage.Lookup).
+func AllCharsets(label string) (*codepage.Encoding, string) {
+	e, ok := codepage.Lookup(label)
+	if !ok {
+		return nil, ""
+	}
+	return e, e.Name
+}
+
+func (cs Charsets) lookup(label string) (*codepage.Encoding, string) {
 	if cs != nil {
 		return cs(label)
 	}
@@ -38,17 +48,17 @@ func (cs Charsets) lookup(label string) (encoding.Encoding, string) {
 }
 
 // unicodeCharsets are the encodings nil Charsets know.
-func unicodeCharsets(label string) (encoding.Encoding, string) {
+func unicodeCharsets(label string) (*codepage.Encoding, string) {
 	switch strings.ToLower(strings.Trim(label, " \t\n\r\f")) {
 	case "unicode-1-1-utf-8", "unicode11utf8", "unicode20utf8", "utf-8", "utf8", "x-unicode20utf8":
-		return unicode.UTF8, "utf-8"
+		return codepage.UTF8, "utf-8"
 	case "csunicode", "iso-10646-ucs-2", "ucs-2", "unicode", "unicodefeff", "utf-16", "utf-16le":
-		return unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM), "utf-16le"
+		return codepage.UTF16LE, "utf-16le"
 	case "unicodefffe", "utf-16be":
-		return unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM), "utf-16be"
+		return codepage.UTF16BE, "utf-16be"
 	case "ansi_x3.4-1968", "ascii", "cp1252", "cp819", "csisolatin1", "ibm819", "iso-8859-1", "iso-ir-100",
 		"iso8859-1", "iso88591", "iso_8859-1", "iso_8859-1:1987", "l1", "latin1", "us-ascii", "windows-1252", "x-cp1252":
-		return windows1252, "windows-1252"
+		return codepage.Windows1252, "windows-1252"
 	}
 	return nil, ""
 }
@@ -71,7 +81,11 @@ func (e *CharsetError) Error() string {
 func CharsetReader(cs Charsets) func(label string, r io.Reader) (io.Reader, error) {
 	return func(label string, r io.Reader) (io.Reader, error) {
 		if e, _ := cs.lookup(label); e != nil {
-			return e.NewDecoder().Reader(r), nil
+			b, err := io.ReadAll(r)
+			if err != nil {
+				return nil, err
+			}
+			return strings.NewReader(e.Decode(b)), nil
 		}
 		if cs != nil {
 			return nil, fmt.Errorf("unsupported charset: %q", label)
@@ -104,14 +118,14 @@ var boms = []struct {
 // UTF-8 when the bytes are valid UTF-8 with a byte above 0x7F, and
 // Windows-1252 otherwise. certain is whether the first two found it. The
 // encodings are those of cs.
-func DetermineEncoding(content []byte, contentType string, cs Charsets) (e encoding.Encoding, name string, certain bool) {
+func DetermineEncoding(content []byte, contentType string, cs Charsets) (e *codepage.Encoding, name string, certain bool) {
 	e, name, certain, _ = determineEncoding(content, contentType, cs)
 	return e, name, certain
 }
 
 // determineEncoding is DetermineEncoding that also returns the first label
 // the document declares that nil Charsets do not know (unknown).
-func determineEncoding(content []byte, contentType string, cs Charsets) (e encoding.Encoding, name string, certain bool, unknown string) {
+func determineEncoding(content []byte, contentType string, cs Charsets) (e *codepage.Encoding, name string, certain bool, unknown string) {
 	if len(content) > 1024 {
 		content = content[:1024]
 	}
@@ -165,21 +179,21 @@ func determineEncoding(content []byte, contentType string, cs Charsets) (e encod
 		}
 	}
 	if hasHighBit && utf8.Valid(content) {
-		return encoding.Nop, "utf-8", false, unknown
+		return codepage.Raw, "utf-8", false, unknown
 	}
 
 	if cs != nil {
 		e, name = cs.lookup("windows-1252")
 		return e, name, false, unknown
 	}
-	return windows1252, "windows-1252", false, unknown
+	return codepage.Windows1252, "windows-1252", false, unknown
 }
 
 // prescan looks for a meta element that names the encoding, in the first
 // bytes of a document, as the specification's prescan does, with the
 // encodings of cs. unknown is the first label of a meta element that cs
 // does not know.
-func prescan(content []byte, cs Charsets) (e encoding.Encoding, name, unknown string) {
+func prescan(content []byte, cs Charsets) (e *codepage.Encoding, name, unknown string) {
 	const (
 		dontKnow = iota
 		doNeedPragma
@@ -238,7 +252,7 @@ func prescan(content []byte, cs Charsets) (e encoding.Encoding, name, unknown st
 
 		if strings.HasPrefix(name, "utf-16") {
 			name = "utf-8"
-			e = encoding.Nop
+			e = codepage.Raw
 		}
 
 		if e != nil {

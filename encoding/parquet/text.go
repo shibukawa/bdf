@@ -2,11 +2,12 @@ package parquet
 
 import (
 	"encoding/csv"
-	"encoding/json"
 	"fmt"
 	"io"
 	"strconv"
 	"time"
+
+	"github.com/shibukawa/bdf/internal/minijson"
 )
 
 // Text writes a value as text: a date as 2006-01-02, a date and time in
@@ -64,10 +65,15 @@ func WriteCSV(w io.Writer, t *Table) error {
 
 // WriteJSON writes a table as JSON: an array of objects, a value under
 // the name of its column (dates and times as strings, as Text writes
-// them; nulls as null; bytes as hexadecimal).
+// them; nulls as null; bytes as hexadecimal), as a json.Encoder without
+// HTML escapes writes it (with its line end).
 func WriteJSON(w io.Writer, t *Table) error {
-	out := make([]map[string]any, len(t.Rows))
+	jw := &minijson.Writer{NoHTML: true}
+	jw.Raw("[")
 	for i, r := range t.Rows {
+		if i > 0 {
+			jw.Raw(",")
+		}
 		o := make(map[string]any, len(t.Columns))
 		for j, c := range t.Columns {
 			var v any
@@ -77,12 +83,24 @@ func WriteJSON(w io.Writer, t *Table) error {
 			switch x := v.(type) {
 			case time.Time, []byte:
 				v = Text(c, x)
+			case [12]byte: // an INT96 that is no time: its bytes, as numbers
+				a := make([]any, len(x))
+				for k, b := range x {
+					a[k] = float64(b)
+				}
+				v = a
 			}
 			o[c.Name] = v
 		}
-		out[i] = o
+		if !jw.Any(o) {
+			return fmt.Errorf("parquet: a value that JSON does not have in row %d", i)
+		}
 	}
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	return enc.Encode(out)
+	jw.Raw("]")
+	if jw.Err != nil {
+		return jw.Err
+	}
+	jw.Raw("\n")
+	_, err := w.Write(jw.B)
+	return err
 }

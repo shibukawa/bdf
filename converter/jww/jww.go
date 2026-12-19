@@ -25,8 +25,8 @@ import (
 	"github.com/shibukawa/bdf/converter/internal/cad"
 	"github.com/shibukawa/bdf/converter/internal/canvas"
 	"github.com/shibukawa/bdf/converter/internal/fontset"
+	"github.com/shibukawa/bdf/internal/codepage"
 	"github.com/shibukawa/bdf/internal/fontdb"
-	"golang.org/x/text/encoding/japanese"
 	"golang.org/x/text/width"
 )
 
@@ -500,16 +500,14 @@ func (c *converter) solid(out *cad.Drawing, s *solid, m canvas.Matrix) {
 	out.Fill(path.Transform(m), cad.Fill{Color: col}, false)
 }
 
-var sjisEnc = japanese.ShiftJIS.NewEncoder()
-
 // fullWidth reports whether Jw_cad gives a character a full cell: two
 // bytes in Shift_JIS.
 func fullWidth(r rune) bool {
 	if r < 0x80 {
 		return false
 	}
-	if b, err := sjisEnc.String(string(r)); err == nil {
-		return len(b) == 2
+	if n := codepage.ShiftJISBytes(r); n > 0 {
+		return n == 2
 	}
 	k := width.LookupRune(r).Kind()
 	return k == width.EastAsianWide || k == width.EastAsianFullwidth

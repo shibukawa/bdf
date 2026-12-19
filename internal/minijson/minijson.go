@@ -15,6 +15,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"math"
+	"sort"
 	"strconv"
 	"unicode/utf8"
 )
@@ -26,6 +27,8 @@ var ErrUnsupported = errors.New("json: unsupported value")
 type Writer struct {
 	B   []byte
 	Err error // the first ErrUnsupported
+	// NoHTML leaves <, > and & as they are (json.Encoder.SetEscapeHTML(false)).
+	NoHTML bool
 }
 
 // Raw appends s as it is (punctuation, a key's colon).
@@ -92,7 +95,7 @@ func (w *Writer) String(s string) {
 	start := 0
 	for i := 0; i < len(s); {
 		if c := s[i]; c < utf8.RuneSelf {
-			if c >= 0x20 && c != '"' && c != '\\' && c != '<' && c != '>' && c != '&' {
+			if c >= 0x20 && c != '"' && c != '\\' && (w.NoHTML || c != '<' && c != '>' && c != '&') {
 				i++
 				continue
 			}
@@ -136,6 +139,65 @@ func (w *Writer) String(s string) {
 	}
 	b = append(b, s[start:]...)
 	w.B = append(b, '"')
+}
+
+// Any writes a value of the kinds json.Unmarshal makes of JSON into an
+// any (nil, bool, float64, string, []any, map[string]any, with its keys
+// in order), and int, int64 and json.Number-like values as numbers, as
+// json.Marshal writes them. It reports false for a value of another type.
+func (w *Writer) Any(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		w.Raw("null")
+	case bool:
+		w.Bool(x)
+	case string:
+		w.String(x)
+	case float64:
+		w.Float(x, 64)
+	case float32:
+		w.Float(float64(x), 32)
+	case int:
+		w.Int(int64(x))
+	case int64:
+		w.Int(x)
+	case []any:
+		if x == nil {
+			w.Raw("null")
+			return true
+		}
+		w.Raw("[")
+		for i, e := range x {
+			if i > 0 {
+				w.Raw(",")
+			}
+			if !w.Any(e) {
+				return false
+			}
+		}
+		w.Raw("]")
+	case map[string]any:
+		if x == nil {
+			w.Raw("null")
+			return true
+		}
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		w.Raw("{")
+		for i, k := range keys {
+			w.Key(k, i == 0)
+			if !w.Any(x[k]) {
+				return false
+			}
+		}
+		w.Raw("}")
+	default:
+		return false
+	}
+	return true
 }
 
 // Indent lays out compact JSON as encoding/json's MarshalIndent does.

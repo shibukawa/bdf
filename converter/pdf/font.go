@@ -8,8 +8,8 @@ import (
 	"unicode"
 
 	"github.com/shibukawa/bdf"
-	"github.com/shibukawa/bdf/converter/internal/cjkcmap"
 	"github.com/shibukawa/bdf/font/woff2"
+	"github.com/shibukawa/bdf/internal/cjkcmap"
 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 	"github.com/shibukawa/bdf/internal/sfnt"
 )

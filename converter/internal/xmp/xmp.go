@@ -9,7 +9,6 @@ package xmp
 
 import (
 	"io"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -349,14 +348,139 @@ func Placeholder(s string) bool {
 // dateRE matches the dates of XMP (ISO 8601: 2026, 2026-09, 2026-09-01,
 // 2026-09-01T10:20, …:30, …:30.25, with a zone), and EXIF-style dates that
 // some tools write there (2026:09:01 10:20:30).
-var dateRE = regexp.MustCompile(`^(\d{4})(?:[-:](\d{2})(?:[-:](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?)?)?)?$`)
+// (The regular expression
+// ^(\d{4})(?:[-:](\d{2})(?:[-:](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?)?)?)?$,
+// without regexp: splitDate returns its groups.)
+func splitDate(s string) ([]string, bool) {
+	m := make([]string, 9)
+	m[0] = s
+	i := 0
+	digits := func(n int) (string, bool) {
+		if i+n > len(s) {
+			return "", false
+		}
+		for k := i; k < i+n; k++ {
+			if s[k] < '0' || s[k] > '9' {
+				return "", false
+			}
+		}
+		i += n
+		return s[i-n : i], true
+	}
+	sep := func(set string) bool {
+		if i < len(s) && strings.IndexByte(set, s[i]) >= 0 {
+			i++
+			return true
+		}
+		return false
+	}
+	var ok bool
+	if m[1], ok = digits(4); !ok {
+		return nil, false
+	}
+	// each optional part is read whole or not at all
+	part := func(read func() bool) bool {
+		save := i
+		if read() {
+			return true
+		}
+		i = save
+		return false
+	}
+	_ = part(func() bool {
+		if !sep("-:") {
+			return false
+		}
+		if m[2], ok = digits(2); !ok {
+			m[2] = ""
+			return false
+		}
+		part(func() bool {
+			if !sep("-:") {
+				return false
+			}
+			if m[3], ok = digits(2); !ok {
+				m[3] = ""
+				return false
+			}
+			part(func() bool {
+				var h, mi string
+				if !sep("T ") {
+					return false
+				}
+				if h, ok = digits(2); !ok || !sep(":") {
+					return false
+				}
+				if mi, ok = digits(2); !ok {
+					return false
+				}
+				m[4], m[5] = h, mi
+				part(func() bool {
+					if !sep(":") {
+						return false
+					}
+					sec, ok := digits(2)
+					if !ok {
+						return false
+					}
+					m[6] = sec
+					part(func() bool {
+						start := i
+						if !sep(".") {
+							return false
+						}
+						n := i
+						for i < len(s) && '0' <= s[i] && s[i] <= '9' {
+							i++
+						}
+						if i == n {
+							return false
+						}
+						m[7] = s[start:i]
+						return true
+					})
+					return true
+				})
+				for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\f' || s[i] == '\r') {
+					i++
+				}
+				part(func() bool {
+					start := i
+					if sep("Z") {
+						m[8] = "Z"
+						return true
+					}
+					if !sep("+-") {
+						return false
+					}
+					if _, ok := digits(2); !ok {
+						return false
+					}
+					sep(":")
+					if _, ok := digits(2); !ok {
+						return false
+					}
+					m[8] = s[start:i]
+					return true
+				})
+				return true
+			})
+			return true
+		})
+		return true
+	})
+	if i != len(s) {
+		return nil, false
+	}
+	return m, true
+}
 
 // Date normalizes a date written in ISO 8601 (or as EXIF writes dates) to
 // the W3C date and time format, keeping its precision; "" when it is not a
 // date.
 func Date(s string) string {
-	m := dateRE.FindStringSubmatch(strings.TrimSpace(s))
-	if m == nil {
+	m, ok := splitDate(strings.TrimSpace(s))
+	if !ok {
 		return ""
 	}
 	var f [6]int

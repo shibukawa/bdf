@@ -1,3 +1,6 @@
+// Modified for bdf: the copy of dom (internal/dom), and Parse reads UTF-8
+// (see internal/readability/README.md).
+
 package readability
 
 import (
@@ -5,14 +8,16 @@ import (
 	"io"
 	nurl "net/url"
 
-	"github.com/go-shiori/dom"
+	"github.com/shibukawa/bdf/internal/dom"
 	"golang.org/x/net/html"
 )
 
-// Parse parses a reader and find the main readable content.
+// Parse parses a reader and find the main readable content. (bdf: the
+// reader is UTF-8; the copy of dom has no Parse, which guessed the
+// encoding.)
 func (ps *Parser) Parse(input io.Reader, pageURL *nurl.URL) (Article, error) {
 	// Parse input
-	doc, err := dom.Parse(input)
+	doc, err := dom.FastParse(input)
 	if err != nil {
 		return Article{}, fmt.Errorf("failed to parse input: %v", err)
 	}

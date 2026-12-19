@@ -17,7 +17,6 @@ package gerber
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -28,6 +27,7 @@ import (
 	"github.com/shibukawa/bdf/converter/internal/ziputil"
 
 	"github.com/shibukawa/bdf"
+	"github.com/shibukawa/bdf/internal/minijson"
 )
 
 // Views selects the views of a board.
@@ -234,12 +234,12 @@ func (c *conv) read(in input, single bool) {
 	defer func() { c.file = "" }()
 	switch sniff(in.name, in.data) {
 	case "job":
-		var j jobFile
-		if err := json.Unmarshal(in.data, &j); err != nil {
+		j, err := readJob(in.data)
+		if err != nil {
 			c.warnf("the job file is not read: %v", err)
 			return
 		}
-		c.job = &j
+		c.job = j
 		return
 	case "excellon":
 		l := parseExcellon(in.data, c.count, c.warnf)
@@ -345,16 +345,132 @@ type jobFile struct {
 		}
 		Finish string
 	}
-	FilesAttributes []struct {
-		Path         string
-		FileFunction string
-		FilePolarity string
+	FilesAttributes []jobFileAttributes
+	MaterialStackup []jobLayer
+}
+
+type jobFileAttributes struct {
+	Path         string
+	FileFunction string
+	FilePolarity string
+}
+
+type jobLayer struct {
+	Type  string
+	Color string
+	Name  string
+}
+
+// readJob reads a Gerber job file as json.Unmarshal reads it into a
+// jobFile (without encoding/json: job_json_test.go compares them).
+func readJob(b []byte) (*jobFile, error) {
+	var j jobFile
+	d := minijson.NewDecoder(b)
+	if d.Open('{', "gerber.jobFile") {
+		for first := true; d.Next('{', first); first = false {
+			switch minijson.Pick(d.Name, "Header", "GeneralSpecs", "FilesAttributes", "MaterialStackup") {
+			case "Header":
+				if !d.Open('{', "struct") {
+					break
+				}
+				for first := true; d.Next('{', first); first = false {
+					if minijson.Pick(d.Name, "CreationDate") != "" {
+						d.String(&j.Header.CreationDate)
+					} else {
+						d.Skip()
+					}
+				}
+			case "GeneralSpecs":
+				if !d.Open('{', "struct") {
+					break
+				}
+				for first := true; d.Next('{', first); first = false {
+					switch minijson.Pick(d.Name, "ProjectId", "Finish") {
+					case "ProjectId":
+						if !d.Open('{', "struct") {
+							break
+						}
+						for first := true; d.Next('{', first); first = false {
+							if minijson.Pick(d.Name, "Name") != "" {
+								d.String(&j.GeneralSpecs.ProjectId.Name)
+							} else {
+								d.Skip()
+							}
+						}
+					case "Finish":
+						d.String(&j.GeneralSpecs.Finish)
+					default:
+						d.Skip()
+					}
+				}
+			case "FilesAttributes":
+				readJobSlice(d, &j.FilesAttributes, func(f *jobFileAttributes, name string) {
+					switch minijson.Pick(name, "Path", "FileFunction", "FilePolarity") {
+					case "Path":
+						d.String(&f.Path)
+					case "FileFunction":
+						d.String(&f.FileFunction)
+					case "FilePolarity":
+						d.String(&f.FilePolarity)
+					default:
+						d.Skip()
+					}
+				})
+			case "MaterialStackup":
+				readJobSlice(d, &j.MaterialStackup, func(l *jobLayer, name string) {
+					switch minijson.Pick(name, "Type", "Color", "Name") {
+					case "Type":
+						d.String(&l.Type)
+					case "Color":
+						d.String(&l.Color)
+					case "Name":
+						d.String(&l.Name)
+					default:
+						d.Skip()
+					}
+				})
+			default:
+				d.Skip()
+			}
+		}
 	}
-	MaterialStackup []struct {
-		Type  string
-		Color string
-		Name  string
+	if err := d.End(); err != nil {
+		return nil, err
 	}
+	return &j, nil
+}
+
+// readJobSlice reads an array of objects as encoding/json reads a slice of
+// structs, member reading each member.
+func readJobSlice[T any](d *minijson.Decoder, s *[]T, member func(*T, string)) {
+	if d.Null() {
+		*s = nil
+		return
+	}
+	v, n := *s, 0
+	if d.Open('[', "[]struct") {
+		for first := true; d.Next('[', first); first = false {
+			if n >= len(v) {
+				var zero T
+				v = append(v, zero)
+			}
+			e := &v[n]
+			n++
+			if !d.Open('{', "struct") {
+				continue
+			}
+			for first := true; d.Next('{', first); first = false {
+				member(e, d.Name)
+			}
+		}
+	}
+	if d.Err() != nil {
+		return
+	}
+	if v == nil {
+		v = []T{}
+	}
+	*s = v[:n]
 }
 
 // sniff tells what a file is from its content: "gerber", "excellon",

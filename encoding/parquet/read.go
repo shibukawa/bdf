@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/gzip"
-	"github.com/klauspost/compress/snappy"
+	"github.com/shibukawa/bdf/internal/snappy"
 )
 
 // leaf is a leaf of the schema: a column chunk in every row group.
@@ -594,8 +594,12 @@ func decompress(codec int32, data []byte, size int) ([]byte, error) {
 	case codecNone:
 		return data, nil
 	case codecSnappy:
-		out, err := snappy.Decode(make([]byte, 0, size), data)
-		if err != nil {
+		n, err := snappy.Len(data)
+		if err != nil || n > maxPage {
+			return nil, fmt.Errorf("snappy: %w", snappy.ErrCorrupt)
+		}
+		out := make([]byte, n)
+		if err := snappy.Block(out, data); err != nil {
 			return nil, fmt.Errorf("snappy: %w", err)
 		}
 		return out, nil

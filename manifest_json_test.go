@@ -7,8 +7,9 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"strconv"
-	"strings"
 	"testing"
+
+	"github.com/shibukawa/bdf/internal/minijson/jsontest"
 )
 
 // randManifest makes a manifest with every field at random: unset, empty
@@ -185,107 +186,12 @@ func indentJSON(b []byte) []byte {
 	return out.Bytes()
 }
 
-// A node is JSON in the order it was written, to be changed and written
-// again.
-type node struct {
-	kind byte // '{', '[' or 0 for a scalar
-	keys []string
-	vals []*node
-	raw  string
-}
-
-func parseNode(dec *json.Decoder) *node {
-	tok, _ := dec.Token()
-	switch tok {
-	case json.Delim('{'):
-		n := &node{kind: '{'}
-		for dec.More() {
-			k, _ := dec.Token()
-			n.keys = append(n.keys, k.(string))
-			n.vals = append(n.vals, parseNode(dec))
-		}
-		dec.Token()
-		return n
-	case json.Delim('['):
-		n := &node{kind: '['}
-		for dec.More() {
-			n.vals = append(n.vals, parseNode(dec))
-		}
-		dec.Token()
-		return n
-	}
-	b, _ := json.Marshal(tok)
-	return &node{raw: string(b)}
-}
-
-func (n *node) write(b *strings.Builder) {
-	switch n.kind {
-	case '{':
-		b.WriteByte('{')
-		for i, k := range n.keys {
-			if i > 0 {
-				b.WriteByte(',')
-			}
-			kb, _ := json.Marshal(k)
-			b.Write(kb)
-			b.WriteByte(':')
-			n.vals[i].write(b)
-		}
-		b.WriteByte('}')
-	case '[':
-		b.WriteByte('[')
-		for i, v := range n.vals {
-			if i > 0 {
-				b.WriteByte(',')
-			}
-			v.write(b)
-		}
-		b.WriteByte(']')
-	default:
-		b.WriteString(n.raw)
-	}
-}
-
-// mutate changes a node at random: what readers meet in files that other
-// writers wrote, or that are wrong.
-func mutate(rng *rand.Rand, n *node) {
-	others := []string{`null`, `"x"`, `"0123456789abcdef0123456789abcdef"`, `1`, `1.5`, `-2`, `1e3`, `1e40`, `true`, `[]`, `{}`, `[null]`, `["a",2]`, `{"a":"b"}`, `[1,2,3]`, `"AAEC"`, `"!!"`}
-	for i := range n.vals {
-		if rng.IntN(8) == 0 {
-			n.vals[i] = &node{raw: others[rng.IntN(len(others))]}
-			continue
-		}
-		mutate(rng, n.vals[i])
-	}
-	if n.kind == '{' {
-		for i := range n.keys {
-			if rng.IntN(6) == 0 {
-				n.keys[i] = strings.ToUpper(n.keys[i])
-			}
-		}
-		if rng.IntN(4) == 0 {
-			n.keys = append(n.keys, "unknown")
-			n.vals = append(n.vals, &node{raw: `{"a":[1,{"b":null}],"c":"é"}`})
-		}
-		if len(n.keys) > 0 && rng.IntN(5) == 0 {
-			i := rng.IntN(len(n.keys))
-			n.keys = append(n.keys, n.keys[i])
-			n.vals = append(n.vals, n.vals[rng.IntN(len(n.vals))])
-		}
-	}
-}
-
 func TestManifestJSONRead(t *testing.T) {
 	rng := rand.New(rand.NewPCG(13, 14))
 	for i := range 6000 {
 		b, _ := json.Marshal(randManifest(rng))
 		if i%2 == 1 {
-			dec := json.NewDecoder(bytes.NewReader(b))
-			n := parseNode(dec)
-			mutate(rng, n)
-			var sb strings.Builder
-			n.write(&sb)
-			b = []byte(sb.String())
+			b = jsontest.Mutate(rng, b)
 		}
 		if i%10 == 9 {
 			b = b[:rng.IntN(len(b))]
@@ -298,6 +204,47 @@ func TestManifestJSONRead(t *testing.T) {
 		}
 		if werr == nil && !reflect.DeepEqual(got, want) {
 			t.Fatalf("%d: %s\n%+v\nwant\n%+v", i, b, got, want)
+		}
+	}
+}
+
+// TestAppendJSON writes pages, views and search text as json.Marshal.
+func TestAppendJSON(t *testing.T) {
+	rng := rand.New(rand.NewPCG(15, 16))
+	for range 2000 {
+		m := randManifest(rng)
+		for _, v := range m.Views {
+			if v == nil {
+				continue
+			}
+			want, _ := json.Marshal(v)
+			if got, err := v.AppendJSON(nil); err != nil || !bytes.Equal(got, want) {
+				t.Fatalf("view %s, want %s", got, want)
+			}
+			for _, p := range v.Pages {
+				if p == nil {
+					continue
+				}
+				want, _ := json.Marshal(p)
+				if got, err := p.AppendJSON(nil); err != nil || !bytes.Equal(got, want) {
+					t.Fatalf("page %s, want %s", got, want)
+				}
+			}
+		}
+		st := &SearchText{Meta: m.Meta}
+		if rng.IntN(3) > 0 {
+			st.Views = []ViewText{{ID: "a<b", Kind: "fixed"}, {ID: "v", Kind: "sheet", Title: "t&", Pages: []PageText{{Page: 1, Text: "x>y "}, {Text: ""}}}}
+		}
+		want, _ := json.Marshal(st)
+		if got := st.AppendJSON(nil, true); !bytes.Equal(got, want) {
+			t.Fatalf("search text %s, want %s", got, want)
+		}
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		enc.Encode(st)
+		if got := string(st.AppendJSON(nil, false)) + "\n"; got != buf.String() {
+			t.Fatalf("search text %s, want %s", got, buf.String())
 		}
 	}
 }

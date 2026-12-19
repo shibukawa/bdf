@@ -91,7 +91,7 @@ func ParseHTML(data []byte, contentType string, cs Charsets) (*html.Node, error)
 	if enc == nil {
 		return htmlro.ParseBytes(data, opts)
 	}
-	return htmlro.Parse(enc.NewDecoder().Reader(bytes.NewReader(data)), opts)
+	return htmlro.Parse(strings.NewReader(enc.Decode(data)), opts)
 }
 
 // ParseXHTML parses an XHTML document into the tree the HTML parser makes:

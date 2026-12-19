@@ -1,7 +1,7 @@
 package drawio
 
 import (
-	"encoding/json"
+	"github.com/shibukawa/bdf/internal/minijson"
 	"math"
 	"strconv"
 	"strings"
@@ -965,7 +965,8 @@ var basicPolygonShape = basicShape(func(s *shape, c *c2d, w, h float64) {
 // valid JSON but no array is an empty array (its length is undefined).
 func parseJSONArray(v string) ([]any, bool) {
 	var x any
-	if err := json.Unmarshal([]byte(v), &x); err != nil {
+	d := minijson.NewDecoder([]byte(v))
+	if d.Any(&x) != nil || d.End() != nil {
 		return nil, false
 	}
 	a, _ := x.([]any)

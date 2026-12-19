@@ -9,12 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"golang.org/x/text/encoding"
-	"golang.org/x/text/encoding/charmap"
-	"golang.org/x/text/encoding/japanese"
-	"golang.org/x/text/encoding/korean"
-	"golang.org/x/text/encoding/simplifiedchinese"
-	"golang.org/x/text/encoding/traditionalchinese"
+	"github.com/shibukawa/bdf/internal/codepage"
 )
 
 // tag is a group code and its value.
@@ -230,38 +225,38 @@ func readBinary(data []byte) ([]tag, error) {
 }
 
 // codepages maps $DWGCODEPAGE values to encodings.
-var codepages = map[string]encoding.Encoding{
-	"ANSI_874":  charmap.Windows874,
-	"ANSI_932":  japanese.ShiftJIS,
-	"DOS932":    japanese.ShiftJIS,
-	"ANSI_936":  simplifiedchinese.GBK,
-	"GB2312":    simplifiedchinese.GBK,
-	"ANSI_949":  korean.EUCKR,
-	"ANSI_950":  traditionalchinese.Big5,
-	"BIG5":      traditionalchinese.Big5,
-	"ANSI_1250": charmap.Windows1250,
-	"ANSI_1251": charmap.Windows1251,
-	"ANSI_1252": charmap.Windows1252,
-	"ANSI_1253": charmap.Windows1253,
-	"ANSI_1254": charmap.Windows1254,
-	"ANSI_1255": charmap.Windows1255,
-	"ANSI_1256": charmap.Windows1256,
-	"ANSI_1257": charmap.Windows1257,
-	"ANSI_1258": charmap.Windows1258,
-	"DOS437":    charmap.CodePage437,
-	"DOS850":    charmap.CodePage850,
-	"DOS852":    charmap.CodePage852,
-	"DOS855":    charmap.CodePage855,
-	"DOS860":    charmap.CodePage860,
-	"DOS861":    charmap.CodePage850,
-	"DOS863":    charmap.CodePage863,
-	"DOS865":    charmap.CodePage865,
-	"DOS866":    charmap.CodePage866,
+var codepages = map[string]*codepage.Encoding{
+	"ANSI_874":  codepage.SBCS("windows-874"),
+	"ANSI_932":  codepage.ShiftJIS,
+	"DOS932":    codepage.ShiftJIS,
+	"ANSI_936":  codepage.GBK,
+	"GB2312":    codepage.GBK,
+	"ANSI_949":  codepage.EUCKR,
+	"ANSI_950":  codepage.Big5,
+	"BIG5":      codepage.Big5,
+	"ANSI_1250": codepage.SBCS("windows-1250"),
+	"ANSI_1251": codepage.SBCS("windows-1251"),
+	"ANSI_1252": codepage.SBCS("windows-1252"),
+	"ANSI_1253": codepage.SBCS("windows-1253"),
+	"ANSI_1254": codepage.SBCS("windows-1254"),
+	"ANSI_1255": codepage.SBCS("windows-1255"),
+	"ANSI_1256": codepage.SBCS("windows-1256"),
+	"ANSI_1257": codepage.SBCS("windows-1257"),
+	"ANSI_1258": codepage.SBCS("windows-1258"),
+	"DOS437":    codepage.SBCS("cp437"),
+	"DOS850":    codepage.SBCS("cp850"),
+	"DOS852":    codepage.SBCS("cp852"),
+	"DOS855":    codepage.SBCS("cp855"),
+	"DOS860":    codepage.SBCS("cp860"),
+	"DOS861":    codepage.SBCS("cp850"),
+	"DOS863":    codepage.SBCS("cp863"),
+	"DOS865":    codepage.SBCS("cp865"),
+	"DOS866":    codepage.SBCS("ibm866"),
 
-	"ISO8859-1": charmap.ISO8859_1,
-	"ISO8859-2": charmap.ISO8859_2,
-	"ISO8859-5": charmap.ISO8859_5,
-	"ISO8859-7": charmap.ISO8859_7,
+	"ISO8859-1": codepage.SBCS("iso-8859-1"),
+	"ISO8859-2": codepage.SBCS("iso-8859-2"),
+	"ISO8859-5": codepage.SBCS("iso-8859-5"),
+	"ISO8859-7": codepage.SBCS("iso-8859-7"),
 }
 
 // headerValue returns the first value of a header variable in the tags.
@@ -286,24 +281,20 @@ func decodeStrings(tags []tag) string {
 	ver, _ := headerValue(tags, "$ACADVER")
 	cp, hasCP := headerValue(tags, "$DWGCODEPAGE")
 	cp = strings.ToUpper(cp)
-	var enc encoding.Encoding
+	var enc *codepage.Encoding
 	name := "utf-8"
 	switch {
 	case ver >= "AC1021":
 	case allUTF8(tags):
 	case (!hasCP || cp == "ANSI_1252") && validSJIS(tags):
 		// Japanese text written without saying so (or saying the default)
-		enc, name = japanese.ShiftJIS, "shift_jis"
+		enc, name = codepage.ShiftJIS, "shift_jis"
 	default:
 		if e, ok := codepages[cp]; ok {
 			enc, name = e, strings.ToLower(cp)
 		} else {
-			enc, name = charmap.Windows1252, "ansi_1252"
+			enc, name = codepage.SBCS("windows-1252"), "ansi_1252"
 		}
-	}
-	var dec *encoding.Decoder
-	if enc != nil {
-		dec = enc.NewDecoder()
 	}
 	for i := range tags {
 		t := &tags[i]
@@ -311,12 +302,8 @@ func decodeStrings(tags []tag) string {
 			continue
 		}
 		s := t.s
-		if dec != nil && !isASCII(s) {
-			if out, err := dec.String(s); err == nil {
-				s = out
-			} else {
-				s = strings.ToValidUTF8(s, "�")
-			}
+		if enc != nil && !isASCII(s) {
+			s = enc.Decode([]byte(s))
 		} else if !utf8.ValidString(s) {
 			s = strings.ToValidUTF8(s, "�")
 		}
@@ -356,14 +343,12 @@ func allUTF8(tags []tag) bool {
 // the lead bytes of level 2 kanji, and single bytes 0xA1 to 0xDF are
 // half-width katakana).
 func validSJIS(tags []tag) bool {
-	dec := japanese.ShiftJIS.NewDecoder()
 	found := 0
 	for _, t := range tags {
 		if typeOf(t.code) != tString || isASCII(t.s) {
 			continue
 		}
-		out, err := dec.String(t.s)
-		if err != nil || strings.ContainsRune(out, utf8.RuneError) {
+		if strings.ContainsRune(codepage.ShiftJIS.Decode([]byte(t.s)), utf8.RuneError) {
 			return false
 		}
 		s := t.s
@@ -423,23 +408,19 @@ func mif(n byte, hex string) (rune, bool) {
 	if err != nil {
 		return 0, false
 	}
-	var enc encoding.Encoding
+	var enc *codepage.Encoding
 	switch n {
 	case '1':
-		enc = japanese.ShiftJIS
+		enc = codepage.ShiftJIS
 	case '2':
-		enc = traditionalchinese.Big5
+		enc = codepage.Big5
 	case '3', '4':
-		enc = korean.EUCKR
+		enc = codepage.EUCKR
 	case '5':
-		enc = simplifiedchinese.GBK
+		enc = codepage.GBK
 	default:
 		return 0, false
 	}
-	out, err := enc.NewDecoder().Bytes([]byte{byte(v >> 8), byte(v)})
-	if err != nil {
-		return 0, false
-	}
-	r, _ := utf8.DecodeRune(out)
+	r, _ := utf8.DecodeRuneInString(enc.Decode([]byte{byte(v >> 8), byte(v)}))
 	return r, r != utf8.RuneError
 }

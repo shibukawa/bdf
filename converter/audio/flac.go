@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -188,13 +187,43 @@ func sortNumbers(s []string) {
 	}
 }
 
-var chapterTimeRE = regexp.MustCompile(`^(\d+):(\d+):(\d+)(?:\.(\d+))?$`)
+// splitChapterTime splits "HH:MM:SS.mmm" into its numbers (the fraction
+// optional): the match of ^(\d+):(\d+):(\d+)(?:\.(\d+))?$, without regexp.
+func splitChapterTime(s string) ([]string, bool) {
+	m := []string{s, "", "", "", ""}
+	i := 0
+	digits := func() string {
+		n := i
+		for i < len(s) && '0' <= s[i] && s[i] <= '9' {
+			i++
+		}
+		return s[n:i]
+	}
+	for k := 1; k <= 3; k++ {
+		if m[k] = digits(); m[k] == "" {
+			return nil, false
+		}
+		if k < 3 {
+			if i >= len(s) || s[i] != ':' {
+				return nil, false
+			}
+			i++
+		}
+	}
+	if i < len(s) && s[i] == '.' {
+		i++
+		if m[4] = digits(); m[4] == "" {
+			return nil, false
+		}
+	}
+	return m, i == len(s)
+}
 
 // chapterTime reads a chapter's start time "HH:MM:SS.mmm"; -1 when it is
 // not one.
 func chapterTime(s string) float64 {
-	m := chapterTimeRE.FindStringSubmatch(strings.TrimSpace(s))
-	if m == nil {
+	m, ok := splitChapterTime(strings.TrimSpace(s))
+	if !ok {
 		return -1
 	}
 	h, _ := strconv.Atoi(m[1])

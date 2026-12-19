@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/shibukawa/bdf/converter/internal/codepage"
+	"github.com/shibukawa/bdf/internal/codepage"
 )
 
 // The character encoding of a file is told by its byte order mark, when it

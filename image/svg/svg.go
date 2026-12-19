@@ -36,12 +36,13 @@ package svg
 import (
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/shibukawa/tinygodriver/encoding/xmlro"
 	"github.com/shibukawa/tinygodriver/encoding/xmlro/htmlentity"
-	"golang.org/x/net/html/charset"
 
+	"github.com/shibukawa/bdf/internal/codepage"
 	"github.com/shibukawa/bdf/internal/xmltree"
 )
 
@@ -131,7 +132,7 @@ func Parse(data []byte, opts *Options) (*Document, error) {
 	// one level more than is read, so that the element that has it ends
 	// the reading here
 	r := xmltree.Open(data, xmlro.Options{Lenient: true, Entities: htmlentity.Lookup, AutoClose: htmlentity.AutoClose,
-		CharsetReader: charset.NewReaderLabel, MaxDepth: depth + 1})
+		CharsetReader: charsetReader, MaxDepth: depth + 1})
 	doc := &Document{IDs: map[string]*Node{}}
 	var stack []*Node
 	var styles []string
@@ -223,4 +224,19 @@ read:
 		}
 	}
 	return doc, nil
+}
+
+// charsetReader decodes an SVG document in another encoding than UTF-8, as
+// golang.org/x/net/html/charset.NewReaderLabel: by the labels of the
+// Encoding Standard.
+func charsetReader(label string, r io.Reader) (io.Reader, error) {
+	e, ok := codepage.Lookup(label)
+	if !ok {
+		return nil, fmt.Errorf("unsupported charset: %q", label)
+	}
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	return strings.NewReader(e.Decode(b)), nil
 }

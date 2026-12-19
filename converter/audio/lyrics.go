@@ -1,7 +1,6 @@
 package audio
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,12 +24,99 @@ const maxLyricLines = 2000
 // The time stamps of LRC lyrics: "[mm:ss.xx]" before a line (several when
 // the line is sung more than once), "<mm:ss.xx>" before its words (the
 // enhanced format), and the tags that describe the file ("[ar:Artist]").
-var (
-	lrcStamps = regexp.MustCompile(`^(?:\s*\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\])+`)
-	lrcStamp  = regexp.MustCompile(`\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]`)
-	lrcWord   = regexp.MustCompile(`<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>`)
-	lrcTag    = regexp.MustCompile(`^\[([A-Za-z_#]+):(.*)\]$`)
-)
+// (Without regexp; lyrics_re_test.go compares these with the regular
+// expressions they replace.)
+
+// lrcStampAt reads a stamp at s[i:], [mm:ss], [mm:ss.xx] or [mm:ss:xx]
+// with open and close its brackets ('[' ']' or '<' '>'): its numbers and
+// its end, and false when there is none there. (\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\])
+func lrcStampAt(s string, i int, open, close byte) (m [4]string, end int, ok bool) {
+	if i >= len(s) || s[i] != open {
+		return m, 0, false
+	}
+	start := i
+	i++
+	digits := func(max int) string {
+		n := i
+		for i < len(s) && i-n < max && '0' <= s[i] && s[i] <= '9' {
+			i++
+		}
+		return s[n:i]
+	}
+	if m[1] = digits(3); m[1] == "" || i >= len(s) || s[i] != ':' {
+		return m, 0, false
+	}
+	i++
+	if m[2] = digits(2); m[2] == "" {
+		return m, 0, false
+	}
+	if i < len(s) && (s[i] == '.' || s[i] == ':') {
+		save := i
+		i++
+		if m[3] = digits(3); m[3] == "" {
+			i, m[3] = save, ""
+		}
+	}
+	if i >= len(s) || s[i] != close {
+		return m, 0, false
+	}
+	m[0] = s[start : i+1]
+	return m, i + 1, true
+}
+
+// lrcStamps returns the stamps before a line of lyrics, and their length
+// in it: (?:\s*\[…\])+ at its start.
+func lrcStamps(line string) ([][4]string, int) {
+	var stamps [][4]string
+	n := 0
+	for {
+		i := n
+		for i < len(line) && (line[i] == ' ' || line[i] == '\t' || line[i] == '\n' || line[i] == '\f' || line[i] == '\r') {
+			i++
+		}
+		m, end, ok := lrcStampAt(line, i, '[', ']')
+		if !ok {
+			return stamps, n
+		}
+		stamps = append(stamps, m)
+		n = end
+	}
+}
+
+// lrcWords replaces the stamps of the words of a line (<mm:ss.xx>) with
+// spaces.
+func lrcWords(s string) string {
+	if !strings.Contains(s, "<") {
+		return s
+	}
+	var b strings.Builder
+	last := 0
+	for i := 0; i < len(s); i++ {
+		if _, end, ok := lrcStampAt(s, i, '<', '>'); ok {
+			b.WriteString(s[last:i])
+			b.WriteByte(' ')
+			last = end
+			i = end - 1
+		}
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+// lrcTag splits a tag of an LRC file, "[ar:Artist]": ^\[([A-Za-z_#]+):(.*)\]$.
+func lrcTag(line string) (name, value string, ok bool) {
+	if len(line) < 3 || line[0] != '[' || line[len(line)-1] != ']' || strings.IndexByte(line, '\n') >= 0 {
+		return "", "", false
+	}
+	i := 1
+	for i < len(line) && (line[i] == '_' || line[i] == '#' || 'a' <= line[i] && line[i] <= 'z' || 'A' <= line[i] && line[i] <= 'Z') {
+		i++
+	}
+	if i == 1 || i >= len(line)-1 || line[i] != ':' {
+		return "", "", false
+	}
+	return line[1:i], line[i+1 : len(line)-1], true
+}
 
 // lrcTags are the tags of an LRC file that are not lyrics.
 var lrcTags = map[string]bool{
@@ -82,15 +168,15 @@ func parseLyrics(text string) (lines []lyricLine, synced bool) {
 			pause(key)
 			continue
 		}
-		if m := lrcTag.FindStringSubmatch(line); m != nil && lrcTags[strings.ToLower(m[1])] {
-			if strings.EqualFold(m[1], "offset") {
-				offset, _ = strconv.ParseInt(strings.TrimSpace(m[2]), 10, 64)
+		if name, value, ok := lrcTag(line); ok && lrcTags[strings.ToLower(name)] {
+			if strings.EqualFold(name, "offset") {
+				offset, _ = strconv.ParseInt(strings.TrimSpace(value), 10, 64)
 			}
 			continue
 		}
-		stamps := lrcStamps.FindString(line)
-		body := strings.Join(strings.Fields(lrcWord.ReplaceAllString(line[len(stamps):], " ")), " ")
-		if stamps == "" {
+		stamps, n := lrcStamps(line)
+		body := strings.Join(strings.Fields(lrcWords(line[n:])), " ")
+		if n == 0 {
 			plain++
 			if last := len(entries) - 1; last >= 0 && !entries[last].pause && entries[last].at >= 0 {
 				entries[last].text += "\n" + body
@@ -101,8 +187,8 @@ func parseLyrics(text string) (lines []lyricLine, synced bool) {
 			continue
 		}
 		timed++
-		for _, m := range lrcStamp.FindAllStringSubmatch(stamps, -1) {
-			key = lrcTime(m)
+		for _, m := range stamps {
+			key = lrcTime(m[:])
 			switch {
 			case body == "": // a time alone ends the line before it: a break in the singing
 				entries = append(entries, entry{key: key, pause: true})

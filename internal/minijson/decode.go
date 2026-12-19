@@ -400,6 +400,65 @@ func (d *Decoder) Float(v *float64, bits int, typ string) error {
 	return nil
 }
 
+// Any reads a value as json.Unmarshal reads it into an any: an object as a
+// map[string]any (a name given twice keeps its last value), an array as
+// []any, a number as float64, a string, a bool, or nil for null.
+func (d *Decoder) Any(v *any) error {
+	switch c := d.Peek(); {
+	case c == '{':
+		m := map[string]any{}
+		d.Open('{', "")
+		for first := true; d.Next('{', first); first = false {
+			name := d.Name
+			var e any
+			if d.Any(&e) != nil {
+				return d.err
+			}
+			m[name] = e
+		}
+		if d.err == nil {
+			*v = m
+		}
+	case c == '[':
+		a := []any{}
+		d.Open('[', "")
+		for first := true; d.Next('[', first); first = false {
+			var e any
+			if d.Any(&e) != nil {
+				return d.err
+			}
+			a = append(a, e)
+		}
+		if d.err == nil {
+			*v = a
+		}
+	case c == '"':
+		var s string
+		if d.String(&s) == nil {
+			*v = s
+		}
+	case c == 't' || c == 'f':
+		var b bool
+		if d.Bool(&b) == nil {
+			*v = b
+		}
+	case c == 'n':
+		if d.Null() {
+			*v = nil
+		}
+	case c == '-' || '0' <= c && c <= '9':
+		var f float64
+		if d.Float(&f, 64, "float64") == nil {
+			*v = f
+		}
+	case c == 0 && d.err == nil:
+		return d.syntax("unexpected end of JSON input")
+	default:
+		return d.syntax("invalid character looking for beginning of value")
+	}
+	return d.err
+}
+
 // Bytes reads base64 into *b; null makes it nil.
 func (d *Decoder) Bytes(b *[]byte) error {
 	switch d.Peek() {
@@ -673,3 +732,36 @@ func (d *Decoder) memberName() error {
 // Match reports whether a member's name is name: exactly, or else (as
 // encoding/json) without regard to case.
 func Match(got, name string) bool { return got == name || strings.EqualFold(got, name) }
+
+// Pick returns which of names a member's name is, as encoding/json matches
+// the fields of a struct: the same, or else the same but for case; "" for
+// none.
+func Pick(name string, names ...string) string {
+	for _, n := range names {
+		if name == n {
+			return n
+		}
+	}
+	for _, n := range names {
+		if strings.EqualFold(name, n) {
+			return n
+		}
+	}
+	return ""
+}
+
+// FloatPtr reads a number into a pointer, made when nil; null makes it
+// nil.
+func (d *Decoder) FloatPtr(p **float64, bits int, typ string) {
+	if d.Null() {
+		*p = nil
+		return
+	}
+	var f float64
+	if *p != nil {
+		f = **p
+	}
+	if d.Float(&f, bits, typ) == nil {
+		*p = &f
+	}
+}

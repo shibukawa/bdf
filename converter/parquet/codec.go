@@ -10,6 +10,7 @@ import (
 
 	"github.com/klauspost/compress/gzip"
 
+	"github.com/shibukawa/bdf/internal/snappy"
 	"github.com/shibukawa/tinygodriver/compress/zstd"
 )
 
@@ -59,7 +60,9 @@ func decompress(codec int32, src []byte, size int) ([]byte, error) {
 			return nil, fmt.Errorf("Snappy: %w", errCorrupt)
 		}
 		out = make([]byte, size)
-		err = snappyBlock(out, src)
+		if err = snappy.Block(out, src); err != nil {
+			err = errCorrupt
+		}
 	case codecGzip:
 		var zr *gzip.Reader
 		if zr, err = gzip.NewReader(bytes.NewReader(src)); err == nil {
@@ -107,73 +110,6 @@ func readSized(r io.Reader, size int) ([]byte, error) {
 		return nil, errCorrupt
 	}
 	return out, nil
-}
-
-// snappyBlock decompresses a Snappy block (its length, then literals and
-// copies of the bytes before) into dst, which is as long as it says.
-func snappyBlock(dst, src []byte) error {
-	n, k := binary.Uvarint(src)
-	if k <= 0 || n != uint64(len(dst)) {
-		return errCorrupt
-	}
-	d, s := 0, k
-	for s < len(src) {
-		tag := src[s]
-		var length, offset int
-		switch tag & 3 {
-		case 0: // a literal
-			length = int(tag >> 2)
-			s++
-			if length >= 60 {
-				nb := length - 59
-				if len(src)-s < nb {
-					return errCorrupt
-				}
-				length = int(leUint(src[s:], nb))
-				s += nb
-			}
-			length++
-			if length <= 0 || length > len(src)-s || length > len(dst)-d {
-				return errCorrupt
-			}
-			d += copy(dst[d:], src[s:s+length])
-			s += length
-			continue
-		case 1:
-			if len(src)-s < 2 {
-				return errCorrupt
-			}
-			length, offset = 4+int(tag>>2&7), int(tag>>5)<<8|int(src[s+1])
-			s += 2
-		case 2:
-			if len(src)-s < 3 {
-				return errCorrupt
-			}
-			length, offset = 1+int(tag>>2), int(binary.LittleEndian.Uint16(src[s+1:]))
-			s += 3
-		case 3:
-			if len(src)-s < 5 {
-				return errCorrupt
-			}
-			length, offset = 1+int(tag>>2), int(binary.LittleEndian.Uint32(src[s+1:]))
-			s += 5
-		}
-		if offset <= 0 || offset > d || length > len(dst)-d {
-			return errCorrupt
-		}
-		if offset >= length {
-			d += copy(dst[d:d+length], dst[d-offset:])
-		} else {
-			for i := range length {
-				dst[d+i] = dst[d-offset+i]
-			}
-			d += length
-		}
-	}
-	if d != len(dst) {
-		return errCorrupt
-	}
-	return nil
 }
 
 // lz4Parquet decompresses the deprecated LZ4 codec, which writers took for
