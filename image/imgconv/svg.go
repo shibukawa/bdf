@@ -1,7 +1,6 @@
 package imgconv
 
 import (
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -131,22 +130,79 @@ func SVGRoot(data []byte) (width, height, viewBox string, ok bool) {
 	}
 }
 
-// lengthRE matches a CSS length: a number and a unit.
-var lengthRE = regexp.MustCompile(`^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([A-Za-z%]*)\s*$`)
+// splitLength splits a CSS length into its number and its unit (letters or
+// %), with space around either; false when s is not that. (The regular
+// expression ^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([A-Za-z%]*)\s*$,
+// without linking regexp.)
+func splitLength(s string) (number, unit string, ok bool) {
+	isSpace := func(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r' }
+	isDigit := func(c byte) bool { return '0' <= c && c <= '9' }
+	i := 0
+	for i < len(s) && isSpace(s[i]) {
+		i++
+	}
+	digits := func() int {
+		n := i
+		for i < len(s) && isDigit(s[i]) {
+			i++
+		}
+		return i - n
+	}
+	start := i
+	if i < len(s) && (s[i] == '+' || s[i] == '-') {
+		i++
+	}
+	if digits() > 0 {
+		if i < len(s) && s[i] == '.' {
+			i++
+			digits()
+		}
+	} else if i < len(s) && s[i] == '.' {
+		i++
+		if digits() == 0 {
+			return "", "", false
+		}
+	} else {
+		return "", "", false
+	}
+	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+		save := i
+		i++
+		if i < len(s) && (s[i] == '+' || s[i] == '-') {
+			i++
+		}
+		if digits() == 0 {
+			i = save // not an exponent: the unit starts with e
+		}
+	}
+	number = s[start:i]
+	for i < len(s) && isSpace(s[i]) {
+		i++
+	}
+	u := i
+	for i < len(s) && ('a' <= s[i] && s[i] <= 'z' || 'A' <= s[i] && s[i] <= 'Z' || s[i] == '%') {
+		i++
+	}
+	unit = s[u:i]
+	for i < len(s) && isSpace(s[i]) {
+		i++
+	}
+	return number, unit, i == len(s)
+}
 
 // CSSLength reads an absolute CSS length in CSS px: a number alone is px,
 // and em and ex are those of the default font (16 px). Percentages,
 // lengths that are not positive and what it cannot read are not lengths.
 func CSSLength(s string) (float64, bool) {
-	m := lengthRE.FindStringSubmatch(s)
-	if m == nil {
+	number, unit, ok := splitLength(s)
+	if !ok {
 		return 0, false
 	}
-	v, err := strconv.ParseFloat(m[1], 64)
+	v, err := strconv.ParseFloat(number, 64)
 	if err != nil || v <= 0 {
 		return 0, false
 	}
-	switch strings.ToLower(m[2]) {
+	switch strings.ToLower(unit) {
 	case "", "px":
 	case "pt":
 		v *= 96.0 / 72

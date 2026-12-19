@@ -107,6 +107,10 @@ var modules = map[string]module{
 			"pkg/pdfcpu/certificate.go",
 			"pkg/pdfcpu/sign.go",
 			"pkg/pdfcpu/model/certificate.go",
+			// the configuration files: the copy reads them as pdfcpu does
+			// on js, without YAML (_overlay: parseConfig_bdf.go)
+			"pkg/pdfcpu/model/parseConfig.go",
+			"pkg/pdfcpu/model/parseConfig_js.go",
 		},
 		embedded: []string{
 			"pkg/pdfcpu/model/resources/config.yml",

@@ -18,7 +18,6 @@ import (
 	"io"
 	"io/fs"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -393,25 +392,135 @@ func columnType(rows [][]xlsx.GridCell, j int) parquetenc.Type {
 	return typ
 }
 
-var (
-	intRe      = regexp.MustCompile(`^[+-]?(0|[1-9][0-9]{0,17})$`)
-	numRe      = regexp.MustCompile(`^[+-]?((0|[1-9][0-9]*)(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
-	dateRe     = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
-	dateTimeRe = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?(Z|[+-][0-9]{2}:?[0-9]{2})?$`)
-)
+// The shapes of values, as the regular expressions in the comments match
+// them (without linking regexp; valuetype_test.go compares them).
+
+// shapeScan reads a value from its start: n bytes of it are digits (at least
+// min, at most max), sign an optional + or -.
+type shapeScan struct {
+	s string
+	i int
+}
+
+func (c *shapeScan) digits(min, max int) bool {
+	n := 0
+	for c.i < len(c.s) && n < max && '0' <= c.s[c.i] && c.s[c.i] <= '9' {
+		c.i++
+		n++
+	}
+	return n >= min
+}
+
+func (c *shapeScan) byte(b byte) bool {
+	if c.i < len(c.s) && c.s[c.i] == b {
+		c.i++
+		return true
+	}
+	return false
+}
+
+func (c *shapeScan) sign() bool { return c.byte('+') || c.byte('-') }
+
+func (c *shapeScan) end() bool { return c.i == len(c.s) }
+
+const many = int(^uint(0) >> 1)
+
+// isIntShape: ^[+-]?(0|[1-9][0-9]{0,17})$
+func isIntShape(v string) bool {
+	c := shapeScan{s: v}
+	c.sign()
+	if c.byte('0') {
+		return c.end()
+	}
+	if c.i >= len(v) || v[c.i] < '1' || v[c.i] > '9' {
+		return false
+	}
+	c.i++
+	c.digits(0, 17)
+	return c.end()
+}
+
+// isNumberShape: ^[+-]?((0|[1-9][0-9]*)(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$
+func isNumberShape(v string) bool {
+	c := shapeScan{s: v}
+	c.sign()
+	switch {
+	case c.byte('0'):
+		if c.byte('.') {
+			c.digits(0, many)
+		}
+	case c.i < len(v) && '1' <= v[c.i] && v[c.i] <= '9':
+		c.digits(1, many)
+		if c.byte('.') {
+			c.digits(0, many)
+		}
+	case c.byte('.'):
+		if !c.digits(1, many) {
+			return false
+		}
+	default:
+		return false
+	}
+	if c.byte('e') || c.byte('E') {
+		c.sign()
+		if !c.digits(1, many) {
+			return false
+		}
+	}
+	return c.end()
+}
+
+// date reads [0-9]{4}-[0-9]{2}-[0-9]{2}.
+func (c *shapeScan) date() bool {
+	return c.digits(4, 4) && c.byte('-') && c.digits(2, 2) && c.byte('-') && c.digits(2, 2)
+}
+
+// isDateShape: ^[0-9]{4}-[0-9]{2}-[0-9]{2}$
+func isDateShape(v string) bool {
+	c := shapeScan{s: v}
+	return c.date() && c.end()
+}
+
+// isDateTimeShape: ^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?(Z|[+-][0-9]{2}:?[0-9]{2})?$
+func isDateTimeShape(v string) bool {
+	c := shapeScan{s: v}
+	if !c.date() || !(c.byte('T') || c.byte(' ')) || !c.digits(2, 2) || !c.byte(':') || !c.digits(2, 2) {
+		return false
+	}
+	if save := c.i; c.byte(':') {
+		if !c.digits(2, 2) {
+			c.i = save
+		} else if save := c.i; c.byte('.') && !c.digits(1, many) {
+			c.i = save
+		}
+	}
+	if !c.byte('Z') {
+		if save := c.i; c.sign() {
+			if !c.digits(2, 2) {
+				c.i = save
+			} else {
+				c.byte(':')
+				if !c.digits(2, 2) {
+					c.i = save
+				}
+			}
+		}
+	}
+	return c.end()
+}
 
 // valueType is the type a value (trimmed, not empty) reads as.
 func valueType(v string) parquetenc.Type {
 	switch {
-	case intRe.MatchString(v):
+	case isIntShape(v):
 		return parquetenc.Integer
-	case numRe.MatchString(v):
+	case isNumberShape(v):
 		return parquetenc.Number
-	case dateRe.MatchString(v):
+	case isDateShape(v):
 		if _, err := time.Parse("2006-01-02", v); err == nil {
 			return parquetenc.Date
 		}
-	case dateTimeRe.MatchString(v):
+	case isDateTimeShape(v):
 		if _, ok := parseDateTime(v); ok {
 			return parquetenc.DateTime
 		}
