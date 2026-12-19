@@ -130,7 +130,7 @@ res, err := s.Finish() // Convert と同じ完成した文書
 | `(*Document).BuildTextIndex(*View) (Hash, error)` | テキスト索引の Part を作って View に設定する |
 | `(*Document).WriteSingle(io.Writer)` / `WriteSplit(dir)` | 1 ファイル形式・分割形式で書く |
 | `NewPasswordLock(password, iter) (*Lock, error)` | `Document.Lock` に入れると、Part ごとに AES-256-GCM で封をして書く。パスワードは NFKC に正規化して使う（全角と半角は同じパスワード。読むときも同じ） |
-| `NewECDHLock(reader *ecdh.PublicKey) (*Lock, error)` | 読者の P-256 の公開鍵でだけ開けるロック（spec §3.5 の `ecdh` スロット）。鍵を合意した自分の秘密鍵は、ロックを作ったら捨てる |
+| `NewKEKLock(slot KeySlot, kek []byte) (*Lock, error)` | パッケージの外で作る種類の鍵スロットのロック。新しいコンテンツ鍵を 32 バイトの鍵暗号化鍵 `kek` で AES-KW で包み、`slot.Key` に入れる。`ecdhlock.New` が使う |
 
 ### 描画命令（Object）
 
@@ -154,8 +154,8 @@ res, err := s.Finish() // Convert と同じ完成した文書
 |---|---|
 | `OpenSingle(r, size)` / `OpenSingleFile(path)` / `OpenSplit(dir)` | 文書を開く（`*Reader`）。`Manifest` を持つ。`OpenSingleFile` は Part を求められたときにファイルから読むので、使い終わったら `(*Reader).Close()` で閉じる。ファイルの外を指す範囲や、数値が範囲の外にある manifest（spec §4。`MaxPageSize`、`MaxSheetEntries`、`MinEntrySize`）は `*FormatError`。manifest は `MaxManifestSize`（256 MiB）まで展開する |
 | `(*Reader).Unlock(password)` | 暗号化された文書を開く（`Encrypted`、`Locked` で状態を調べる。`ErrLocked`、`ErrWrongPassword`）。鍵スロットの反復回数は、1 つでも、試したスロットの合計でも `MaxIterations`（10,000,000）まで |
-| `(*Reader).UnlockECDH(priv *ecdh.PrivateKey)` | 読者の鍵ペアに封印された文書を開く（別の鍵なら `ErrWrongKey`）。試す `ecdh` スロットは `MaxECDHSlots`（16）まで |
-| `(*Reader).WriteSegment(w, SegmentOptions)` | 区間の文書（spec §3.6）を 1 ファイル形式で書く。`SegmentOptions` は `Segment`（`View`、ページ `[From, To)`）、`Have`（読者が持っている区間。そのページが使う Part を省く）、`Lock`（`NewECDHLock`。nil なら平文）。格納バイト列をそのまま封印し、ページごとに使う Part を覚えておく。並行に呼んでよい。シートと演奏のある View の文書は区間にしない |
+| `(*Reader).UnlockKEK(kek func(*KeySlot) ([]byte, error))` | `NewKEKLock` のスロットで開く。`kek` はスロットごと（コピー）に呼ばれ、その鍵暗号化鍵か、対象外なら nil を返す。エラーを返すとそこでやめる。どのスロットも開かなければ `ErrWrongKey`。`ecdhlock.Unlock` が使う |
+| `(*Reader).WriteSegment(w, SegmentOptions)` | 区間の文書（spec §3.6）を 1 ファイル形式で書く。`SegmentOptions` は `Segment`（`View`、ページ `[From, To)`）、`Have`（読者が持っている区間。そのページが使う Part を省く）、`Lock`（`ecdhlock.New`。nil なら平文）。格納バイト列をそのまま封印し、ページごとに使う Part を覚えておく。並行に呼んでよい。シートと演奏のある View の文書は区間にしない |
 | `SegmentAt(view, page, size) Segment` | `page` を含む `size` ページの区間（`[0, size)`、`[size, 2·size)`…） |
 | `(*Reader).Part(h)` / `Object(h)` / `Entry(h)` | Part の中身、デコードした Object、Part の表の項目。Part は manifest の `size` を超えて展開しない（超えるデータは `*FormatError`） |
 | `(*Reader).ToDocument()` / `WriteSingle` / `WriteSplit` | 再エンコードせずに書き出す（1 ファイル形式と分割形式の相互変換） |
@@ -185,6 +185,13 @@ http.Handle("POST /segments/{name}", &segment.Handler{
 | `Handler` | `Open`、`Allow`（任意）、`Pages`（区間のページ数、既定 `Pages` = 10）、`Log`（500 で答えたエラー）。`POST` で `Content-Type: application/json` の `Request` だけを受け、`page` を含む区間を要求の鍵に封印して `Cache-Control: no-store` で返す |
 | `Request` | `Key`（読者の公開鍵、非圧縮の点 65 バイト）、`View`（省略時は最初の View）、`Page`（0 始まり）、`Have`（持っている区間） |
 | `StatusError{Status, Err}` | `Open`・`Allow` が返すと、その HTTP の状態で答える（未ログインの 401、速すぎる 429）。`fs.ErrNotExist` は 404、`fs.ErrPermission` は 403、ほかは 500 |
+
+`github.com/shibukawa/bdf/ecdhlock` は、読者の P-256 の鍵ペアに封印する `ecdh` スロット（spec §3.5）。`crypto/ecdh` は読み込むだけで P-256 とその表（約 120 KB）をリンクするので、`bdf` から分けてある。変換・表示・パスワードの暗号化だけのプログラムは楕円曲線を持たない。
+
+| 名前 | 内容 |
+|---|---|
+| `New(reader *ecdh.PublicKey) (*bdf.Lock, error)` | 読者の P-256 の公開鍵でだけ開けるロック。鍵を合意した自分の秘密鍵は、ロックを作ったら捨てる |
+| `Unlock(r *bdf.Reader, priv *ecdh.PrivateKey) error` | 読者の鍵ペアに封印された文書を開く（別の鍵なら `bdf.ErrWrongKey`）。試す `ecdh` スロットは `bdf.MaxECDHSlots`（16）まで |
 
 ### その他のパッケージ
 

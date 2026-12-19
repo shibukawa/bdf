@@ -7,7 +7,7 @@ import (
 
 // Segments (docs/spec.md §3.6): a server that keeps a document hands it to
 // a reader a few pages at a time, each segment sealed for a key pair the
-// reader made for that request (NewECDHLock). A segment is a whole document
+// reader made for that request (ecdhlock.New). A segment is a whole document
 // in form, every view and page with the metadata, but only the pages of the
 // segment have layers, and its parts are those these pages need that the
 // reader does not hold from earlier segments. The stored parts are copied
@@ -35,7 +35,7 @@ type SegmentOptions struct {
 	// Have lists the pages the reader holds from earlier segments: the
 	// parts they need are left out.
 	Have []Segment
-	// Lock seals the segment (NewECDHLock); nil writes it in the clear.
+	// Lock seals the segment (ecdhlock.New); nil writes it in the clear.
 	Lock *Lock
 }
 

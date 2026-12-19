@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/shibukawa/bdf"
+	"github.com/shibukawa/bdf/ecdhlock"
 )
 
 // book is a document of 25 pages, each with an object of its own.
@@ -84,7 +85,7 @@ func TestHandler(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := seg.UnlockECDH(priv); err != nil {
+	if err := ecdhlock.Unlock(seg, priv); err != nil {
 		t.Fatal(err)
 	}
 	if s := seg.Manifest.Segment; s == nil || *s != (bdf.Segment{View: "pages", From: 10, To: 20}) {

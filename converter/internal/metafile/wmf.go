@@ -4,55 +4,7 @@ import (
 	"container/heap"
 
 	"github.com/shibukawa/bdf/converter/internal/canvas"
-	"golang.org/x/text/encoding"
-	"golang.org/x/text/encoding/charmap"
-	"golang.org/x/text/encoding/japanese"
-	"golang.org/x/text/encoding/korean"
-	"golang.org/x/text/encoding/simplifiedchinese"
-	"golang.org/x/text/encoding/traditionalchinese"
 )
-
-// decodeANSI decodes text of a GDI font charset.
-func decodeANSI(b []byte, charset byte) string {
-	var enc encoding.Encoding
-	switch charset {
-	case 128: // SHIFTJIS_CHARSET
-		enc = japanese.ShiftJIS
-	case 129, 130: // HANGUL, JOHAB
-		enc = korean.EUCKR
-	case 134: // GB2312
-		enc = simplifiedchinese.GBK
-	case 136: // CHINESEBIG5
-		enc = traditionalchinese.Big5
-	case 161:
-		enc = charmap.Windows1253
-	case 162:
-		enc = charmap.Windows1254
-	case 177:
-		enc = charmap.Windows1255
-	case 178:
-		enc = charmap.Windows1256
-	case 186:
-		enc = charmap.Windows1257
-	case 204:
-		enc = charmap.Windows1251
-	case 238:
-		enc = charmap.Windows1250
-	case 2: // SYMBOL_CHARSET: the codes are the symbol font's
-		r := make([]rune, len(b))
-		for i, c := range b {
-			r[i] = rune(c)
-		}
-		return string(r)
-	default:
-		enc = charmap.Windows1252
-	}
-	out, err := enc.NewDecoder().Bytes(b)
-	if err != nil {
-		return string(b)
-	}
-	return string(out)
-}
 
 // freeSlots are the freed entries of the WMF object table, a heap with the
 // lowest on top: finding a free entry does not take a walk over the table.

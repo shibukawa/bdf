@@ -7,7 +7,7 @@
 //
 // The request is a POST of a JSON Request; the answer is the single-file
 // form of the segment of Handler.Pages pages that holds the page asked for,
-// sealed for the request's key (bdf.NewECDHLock). @bdfkit/core's
+// sealed for the request's key (ecdhlock.New). @bdfkit/core's
 // SegmentLoader is the reader's side.
 package segment
 
@@ -22,6 +22,7 @@ import (
 	"strconv"
 
 	"github.com/shibukawa/bdf"
+	"github.com/shibukawa/bdf/ecdhlock"
 )
 
 // Pages is the number of pages of a segment unless Handler.Pages says.
@@ -98,7 +99,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	lock, err := bdf.NewECDHLock(key)
+	lock, err := ecdhlock.New(key)
 	if err != nil {
 		h.fail(w, r, err)
 		return

@@ -3,8 +3,6 @@ package bdf
 import (
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/ecdh"
-	"crypto/hkdf"
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
@@ -54,7 +52,8 @@ const (
 	// shared secret with HKDF-SHA-256.
 	KDFHKDFSHA256 = "HKDF-SHA256"
 	// MaxECDHSlots bounds the ecdh slots a reader tries: each costs a key
-	// agreement.
+	// agreement. Package ecdhlock makes and opens ecdh slots, so that a
+	// program that does not imports no elliptic curve.
 	MaxECDHSlots = 16
 
 	// FlagEncrypted is the single-file header flag of encrypted documents.
@@ -69,15 +68,12 @@ const (
 // their hash.
 var manifestAAD = []byte("manifest")
 
-// ecdhInfo is the HKDF info of ecdh slots.
-const ecdhInfo = "bdf ecdh v1"
-
 // ErrWrongPassword is returned by Reader.Unlock when no key slot opens with
 // the password.
 var ErrWrongPassword = errors.New("bdf: wrong password")
 
-// ErrWrongKey is returned by Reader.UnlockECDH when no key slot opens with
-// the private key.
+// ErrWrongKey is returned by Reader.UnlockKEK (and ecdhlock.Unlock) when no
+// key slot opens with the key.
 var ErrWrongKey = errors.New("bdf: the document is not sealed for this key")
 
 // ErrLocked is returned when the parts of an encrypted document are read
@@ -148,28 +144,13 @@ func NewPasswordLock(password string, iter int) (*Lock, error) {
 	return &Lock{key: key, slots: []KeySlot{{Type: KeyPassword, KDF: KDFPBKDF2SHA256, Iter: iter, Salt: salt, Key: wrapped}}}, nil
 }
 
-// NewECDHLock makes a lock with a fresh content key that only the private
-// key of reader unlocks (a P-256 key). The key the content key is wrapped
-// with is agreed with ECDH between reader and a key made here, which is
-// forgotten once the lock is made: when the reader forgets its private key
-// too, as a key pair made for one request does, nobody can open what the
-// lock sealed any more.
-func NewECDHLock(reader *ecdh.PublicKey) (*Lock, error) {
-	if reader.Curve() != ecdh.P256() {
-		return nil, errors.New("bdf: the reader's key is not a P-256 key")
-	}
-	eph, err := ecdh.P256().GenerateKey(rand.Reader)
-	if err != nil {
-		return nil, err
-	}
-	z, err := eph.ECDH(reader)
-	if err != nil {
-		return nil, err
-	}
-	epk := eph.PublicKey().Bytes()
-	kek, err := ecdhKEK(z, epk, reader.Bytes())
-	if err != nil {
-		return nil, err
+// NewKEKLock makes a lock with a fresh content key wrapped (AES-KW) with
+// kek, a 32-byte key-encryption key, into slot (whose Key it sets). It is
+// for key slots made outside this package, as package ecdhlock makes ecdh
+// slots; password slots are made by NewPasswordLock.
+func NewKEKLock(slot KeySlot, kek []byte) (*Lock, error) {
+	if len(kek) != keySize {
+		return nil, fmt.Errorf("bdf: the key-encryption key is %d bytes, not %d", len(kek), keySize)
 	}
 	key := make([]byte, keySize)
 	rand.Read(key)
@@ -177,14 +158,8 @@ func NewECDHLock(reader *ecdh.PublicKey) (*Lock, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Lock{key: key, slots: []KeySlot{{Type: KeyECDH, KDF: KDFHKDFSHA256, Crv: CurveP256, EPK: epk, Key: wrapped}}}, nil
-}
-
-// ecdhKEK derives the key-encryption key of an ecdh slot from the shared
-// secret, binding both public keys into it.
-func ecdhKEK(z, epk, rpk []byte) ([]byte, error) {
-	salt := sha256.Sum256(append(append([]byte{}, epk...), rpk...))
-	return hkdf.Key(sha256.New, z, salt[:], ecdhInfo, keySize)
+	slot.Key = wrapped
+	return &Lock{key: key, slots: []KeySlot{slot}}, nil
 }
 
 func (l *Lock) aead() (cipher.AEAD, error) { return newAEAD(l.key) }
@@ -220,43 +195,21 @@ func unlockKey(e *Encryption, password string) ([]byte, error) {
 	return nil, ErrWrongPassword
 }
 
-// unlockKeyECDH returns the content key a private key unwraps from one of
-// the ecdh slots.
-func unlockKeyECDH(e *Encryption, priv *ecdh.PrivateKey) ([]byte, error) {
+// unlockKeyKEK returns the content key unwrapped from one of the slots
+// with the key-encryption key kek returns for it (nil: not this slot).
+func unlockKeyKEK(e *Encryption, kek func(*KeySlot) ([]byte, error)) ([]byte, error) {
 	if e.Cipher != CipherA256GCM {
 		return nil, &FormatError{Msg: fmt.Sprintf("unknown cipher %q", e.Cipher)}
 	}
-	if priv.Curve() != ecdh.P256() {
-		return nil, errors.New("bdf: the key is not a P-256 key")
-	}
-	rpk := priv.PublicKey().Bytes()
-	tried := 0
 	for _, s := range e.Keys {
-		if s.Type != KeyECDH {
+		k, err := kek(&s) // a copy: the reader's slots stay as read
+		if err != nil {
+			return nil, err
+		}
+		if k == nil {
 			continue
 		}
-		if tried++; tried > MaxECDHSlots {
-			return nil, &FormatError{Msg: fmt.Sprintf("more than %d ecdh key slots", MaxECDHSlots)}
-		}
-		if s.Crv != CurveP256 {
-			return nil, &FormatError{Msg: fmt.Sprintf("unknown curve %q", s.Crv)}
-		}
-		if s.KDF != KDFHKDFSHA256 {
-			return nil, &FormatError{Msg: fmt.Sprintf("unknown key derivation %q", s.KDF)}
-		}
-		epk, err := ecdh.P256().NewPublicKey(s.EPK)
-		if err != nil {
-			return nil, &FormatError{Msg: "bad public key in an ecdh key slot"}
-		}
-		z, err := priv.ECDH(epk)
-		if err != nil {
-			return nil, err
-		}
-		kek, err := ecdhKEK(z, s.EPK, rpk)
-		if err != nil {
-			return nil, err
-		}
-		if key, err := unwrapKey(kek, s.Key); err == nil && len(key) == keySize {
+		if key, err := unwrapKey(k, s.Key); err == nil && len(key) == keySize {
 			return key, nil
 		}
 	}
