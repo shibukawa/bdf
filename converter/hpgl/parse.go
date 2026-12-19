@@ -2,7 +2,6 @@ package hpgl
 
 import (
 	"bytes"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -435,8 +434,8 @@ func (c *converter) pjl() bool {
 				}
 			}
 		case "JOB":
-			if m := jobName.FindStringSubmatch(line); m != nil {
-				c.jobName = strings.ToValidUTF8(m[1]+m[2], "")
+			if name, ok := pjlJobName(line); ok {
+				c.jobName = strings.ToValidUTF8(name, "")
 			}
 		case "SET":
 			key := upperAll(1)
@@ -457,8 +456,43 @@ func (c *converter) pjl() bool {
 	return false
 }
 
-// jobName matches the name of a PJL job, quoted or not.
-var jobName = regexp.MustCompile(`(?i)\bNAME\s*=\s*(?:"([^"]*)"|(\S+))`)
+// pjlJobName finds the name of a PJL job in a line, quoted or not: the
+// first match of (?i)\bNAME\s*=\s*(?:"([^"]*)"|(\S+)), without regexp.
+func pjlJobName(line string) (string, bool) {
+	isWord := func(c byte) bool {
+		return c == '_' || '0' <= c && c <= '9' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
+	}
+	isSpace := func(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r' }
+	for i := 0; i+4 <= len(line); i++ {
+		if !strings.EqualFold(line[i:i+4], "NAME") || i > 0 && isWord(line[i-1]) {
+			continue
+		}
+		j := i + 4
+		for j < len(line) && isSpace(line[j]) {
+			j++
+		}
+		if j >= len(line) || line[j] != '=' {
+			continue
+		}
+		j++
+		for j < len(line) && isSpace(line[j]) {
+			j++
+		}
+		if j < len(line) && line[j] == '"' {
+			if k := strings.IndexByte(line[j+1:], '"'); k >= 0 {
+				return line[j+1 : j+1+k], true
+			}
+		}
+		k := j
+		for k < len(line) && !isSpace(line[k]) {
+			k++
+		}
+		if k > j {
+			return line[j:k], true
+		}
+	}
+	return "", false
+}
 
 // escape reads an escape sequence and reports whether it entered HP-GL/2.
 func (c *converter) escape() bool {

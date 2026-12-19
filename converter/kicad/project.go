@@ -4,7 +4,6 @@ import (
 	"github.com/shibukawa/bdf/internal/minijson"
 	"math"
 	"path"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -135,7 +134,31 @@ func (c *conv) readWorksheet(from, name string) *worksheet {
 	return ws
 }
 
-var textVarRe = regexp.MustCompile(`\$\{([^{}]*)\}`)
+// replaceTextVars replaces each ${NAME} of s (NAME without braces) with
+// what f makes of it: the matches of \$\{([^{}]*)\}, without regexp.
+func replaceTextVars(s string, f func(m string) string) string {
+	var b strings.Builder
+	last := 0
+	for i := 0; i+1 < len(s); i++ {
+		if s[i] != '$' || s[i+1] != '{' {
+			continue
+		}
+		j := strings.IndexAny(s[i+2:], "{}")
+		if j < 0 || s[i+2+j] != '}' {
+			continue
+		}
+		end := i + 2 + j + 1
+		b.WriteString(s[last:i])
+		b.WriteString(f(s[i:end]))
+		last = end
+		i = end - 1
+	}
+	if last == 0 {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
 
 // expand replaces the ${VARIABLE} references of a text: lookup resolves
 // the names of the item's context (fields of a symbol, the page's
@@ -146,7 +169,7 @@ func (c *conv) expand(s string, lookup func(name string) (string, bool)) string 
 		return s
 	}
 	for range 4 { // variables may refer to variables
-		out := textVarRe.ReplaceAllStringFunc(s, func(m string) string {
+		out := replaceTextVars(s, func(m string) string {
 			name := m[2 : len(m)-1]
 			if lookup != nil {
 				if v, ok := lookup(name); ok {
@@ -188,14 +211,36 @@ var escapes = map[string]string{
 	"comma": ",", "colon": ":", "space": " ", "dollar": "$", "tab": "\t", "return": "\n", "brace": "{",
 }
 
-var escapeRe = regexp.MustCompile(`\{(dblquote|quote|lt|gt|backslash|slash|bar|comma|colon|space|dollar|tab|return|brace)\}`)
-
 // unescape replaces the escapes of a text with their characters.
 func unescape(s string) string {
 	if !strings.Contains(s, "{") {
 		return s
 	}
-	return escapeRe.ReplaceAllStringFunc(s, func(m string) string { return escapes[m[1:len(m)-1]] })
+	// the matches of \{(dblquote|quote|…|brace)\}: a name between braces
+	var b strings.Builder
+	last := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] != '{' {
+			continue
+		}
+		j := strings.IndexByte(s[i+1:], '}')
+		if j < 0 {
+			break
+		}
+		v, ok := escapes[s[i+1:i+1+j]]
+		if !ok {
+			continue
+		}
+		b.WriteString(s[last:i])
+		b.WriteString(v)
+		last = i + 1 + j + 1
+		i = last - 1
+	}
+	if last == 0 {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
 }
 
 // project is what the converter reads of a .kicad_pro file.

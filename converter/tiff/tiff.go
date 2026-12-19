@@ -16,7 +16,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -284,11 +283,23 @@ func readMeta(dc *bdf.DublinCore, d *tiff.IFD) {
 		dc.Rights = append(dc.Rights, s)
 	}
 	if s := d.Strings(tiff.TagDateTime); len(s) > 0 {
-		if m := dateTime.FindStringSubmatch(s[0]); m != nil && m[1] != "0000" {
+		if m, ok := splitDateTime(s[0]); ok && m[1] != "0000" {
 			dc.Modified = bdf.DCValues{m[1] + "-" + m[2] + "-" + m[3] + "T" + m[4] + ":" + m[5] + ":" + m[6]}
 		}
 	}
 }
 
-// dateTime matches the DateTime tag, "YYYY:MM:DD HH:MM:SS".
-var dateTime = regexp.MustCompile(`^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})$`)
+// splitDateTime splits the DateTime tag, "YYYY:MM:DD HH:MM:SS": the
+// groups of ^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})$, without regexp.
+func splitDateTime(s string) ([]string, bool) {
+	const form = "dddd:dd:dd dd:dd:dd"
+	if len(s) != len(form) {
+		return nil, false
+	}
+	for i := range len(form) {
+		if form[i] == 'd' && (s[i] < '0' || s[i] > '9') || form[i] != 'd' && s[i] != form[i] {
+			return nil, false
+		}
+	}
+	return []string{s, s[0:4], s[5:7], s[8:10], s[11:13], s[14:16], s[17:19]}, true
+}
