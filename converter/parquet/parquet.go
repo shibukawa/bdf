@@ -19,7 +19,6 @@ package parquet
 import (
 	"bytes"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/shibukawa/bdf/converter"
@@ -34,6 +33,7 @@ import (
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/xlsx"
 	parquetenc "github.com/shibukawa/bdf/encoding/parquet"
+	"github.com/shibukawa/bdf/internal/minijson"
 )
 
 // DefaultRows is the number of rows shown unless Options.Rows says
@@ -201,19 +201,47 @@ func (f *file) geoColumns() {
 	if !ok {
 		return
 	}
-	var geo struct {
-		Columns map[string]struct {
-			Encoding string `json:"encoding"`
-		} `json:"columns"`
-	}
-	if json.Unmarshal([]byte(s), &geo) != nil {
+	encodings, ok := geoEncodings([]byte(s))
+	if !ok {
 		return
 	}
 	for _, c := range f.root.children {
-		if g, ok := geo.Columns[c.name]; ok && c.leaf && c.phys == typeBinary && strings.EqualFold(g.Encoding, "WKB") {
+		if e, ok := encodings[c.name]; ok && c.leaf && c.phys == typeBinary && strings.EqualFold(e, "WKB") {
 			c.geo = true
 		}
 	}
+}
+
+// geoEncodings reads the encodings of the columns of GeoParquet metadata
+// ({"columns": {"geom": {"encoding": "WKB", …}}}), as json.Unmarshal reads
+// them into a struct; false when the JSON is not that.
+func geoEncodings(b []byte) (map[string]string, bool) {
+	var cols map[string]string
+	d := minijson.NewDecoder(b)
+	d.Object("geo", func(name string) error {
+		if !strings.EqualFold(name, "columns") {
+			return d.Skip()
+		}
+		if d.Null() {
+			cols = nil
+			return nil
+		}
+		if d.Peek() == '{' && cols == nil {
+			cols = map[string]string{}
+		}
+		return d.Object("map[string]struct", func(col string) error {
+			e := "" // as encoding/json, a value of the map starts from zero
+			d.Object("struct", func(name string) error {
+				if strings.EqualFold(name, "encoding") {
+					return d.String(&e)
+				}
+				return d.Skip()
+			})
+			cols[col] = e
+			return d.Err()
+		})
+	})
+	return cols, d.End() == nil
 }
 
 // Convert converts a Parquet file read from r.

@@ -1,6 +1,6 @@
 // Command copy-module writes the copies of other modules that bdf builds
-// with, from their releases: pdfcpu (internal/pdfcpu) and go-readability
-// (internal/readability).
+// with, from their releases: pdfcpu (internal/pdfcpu), go-readability
+// (internal/readability) and go-brrr (internal/brrr).
 //
 //	go run ./tools/copy-module -name pdfcpu [-version v0.16.3]
 //
@@ -57,6 +57,8 @@ type module struct {
 	embedded []string
 	// skipTag leaves out the files with this build constraint.
 	skipTag string
+	// assembly copies the .s files of the packages too.
+	assembly bool
 }
 
 var modules = map[string]module{
@@ -105,6 +107,10 @@ var modules = map[string]module{
 			"pkg/pdfcpu/certificate.go",
 			"pkg/pdfcpu/sign.go",
 			"pkg/pdfcpu/model/certificate.go",
+			// the configuration files: the copy reads them as pdfcpu does
+			// on js, without YAML (_overlay: parseConfig_bdf.go)
+			"pkg/pdfcpu/model/parseConfig.go",
+			"pkg/pdfcpu/model/parseConfig_js.go",
 		},
 		embedded: []string{
 			"pkg/pdfcpu/model/resources/config.yml",
@@ -119,6 +125,20 @@ var modules = map[string]module{
 		target:   "github.com/shibukawa/bdf/internal/readability",
 		license:  []string{"LICENSE"},
 		packages: []string{".", "internal/re2go", "render"},
+	},
+	// go-brrr, the Brotli of WOFF2 and of Parquet: the package and the two
+	// it imports, with the assembly of the encoder. The patch builds the
+	// encoder's hash table of the static dictionary when the first
+	// compressor is made rather than at init, so that a program that only
+	// decompresses (the browser's converters, bdf_nowoff2enc) links neither
+	// the table (128 KB) nor what it is built from (128 KB).
+	"brrr": {
+		path:     "github.com/molecule-man/go-brrr",
+		target:   "github.com/shibukawa/bdf/internal/brrr",
+		license:  []string{"LICENSE"},
+		packages: []string{".", "internal/core", "internal/encoder"},
+		embedded: []string{"internal/core/dictionary.bin"},
+		assembly: true,
 	},
 }
 
@@ -240,7 +260,8 @@ func (m module) copyTree(src, dst string) error {
 		n := 0
 		for _, e := range entries {
 			name := e.Name()
-			if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || slices.Contains(m.excluded, path.Join(pkg, name)) {
+			source := strings.HasSuffix(name, ".go") || m.assembly && strings.HasSuffix(name, ".s")
+			if e.IsDir() || !source || strings.HasSuffix(name, "_test.go") || slices.Contains(m.excluded, path.Join(pkg, name)) {
 				continue
 			}
 			b, err := os.ReadFile(filepath.Join(src, pkg, name))

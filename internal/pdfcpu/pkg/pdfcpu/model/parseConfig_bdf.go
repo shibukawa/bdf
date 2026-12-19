@@ -14,6 +14,10 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+// Modified for bdf: parseConfig_js.go of pdfcpu, in every build in place of
+// parseConfig.go, which reads the configuration files with YAML (see
+// internal/pdfcpu/README.md).
+
 package model
 
 import (

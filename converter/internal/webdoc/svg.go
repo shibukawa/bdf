@@ -2,15 +2,57 @@ package webdoc
 
 import (
 	"bytes"
-	"regexp"
 	"strings"
 
 	"golang.org/x/net/html"
 )
 
-// urlRefRE finds references to elements by id in attribute values
-// (fill="url(#g)", style="clip-path: url(#c)").
-var urlRefRE = regexp.MustCompile(`url\(\s*['"]?#([^'")\s]+)['"]?\s*\)`)
+// urlRefs returns the ids of the references to elements in an attribute
+// value (fill="url(#g)", style="clip-path: url(#c)"). (The matches of the
+// regular expression url\(\s*['"]?#([^'")\s]+)['"]?\s*\), without linking
+// regexp.)
+func urlRefs(s string) []string {
+	isSpace := func(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r' }
+	quote := func(c byte) bool { return c == '\'' || c == '"' }
+	var ids []string
+	for at := 0; ; {
+		k := strings.Index(s[at:], "url(")
+		if k < 0 {
+			return ids
+		}
+		i := at + k + len("url(")
+		at += k + 1
+		for i < len(s) && isSpace(s[i]) {
+			i++
+		}
+		if i < len(s) && quote(s[i]) {
+			i++
+		}
+		if i >= len(s) || s[i] != '#' {
+			continue
+		}
+		i++
+		id := i
+		for i < len(s) && !quote(s[i]) && s[i] != ')' && !isSpace(s[i]) {
+			i++
+		}
+		if i == id {
+			continue
+		}
+		end := i
+		if i < len(s) && quote(s[i]) {
+			i++
+		}
+		for i < len(s) && isSpace(s[i]) {
+			i++
+		}
+		if i >= len(s) || s[i] != ')' {
+			continue
+		}
+		ids = append(ids, s[id:end])
+		at = i + 1
+	}
+}
 
 // SVGDocument writes an svg element of an HTML document as an SVG file:
 // with the namespaces a file declares, the text color it inherits (for
@@ -53,9 +95,7 @@ func SVGDocumentMax(root *html.Node, color string, byID func(id string) *html.No
 						ids = append(ids, id)
 					}
 				}
-				for _, m := range urlRefRE.FindAllStringSubmatch(a.Val, -1) {
-					ids = append(ids, m[1])
-				}
+				ids = append(ids, urlRefs(a.Val)...)
 				for _, id := range ids {
 					if defined[id] {
 						continue

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"reflect"
 	"strings"
 	"syscall/js"
 	"testing"
@@ -169,4 +170,20 @@ func mockFontFetch(t *testing.T, handle func(location, rangeHeader string) ([]by
 		js.Global().Set("fetch", previous)
 		mock.Release()
 	})
+}
+
+// TestParseFontIndex reads index.json as encoding/json does.
+func TestParseFontIndex(t *testing.T) {
+	for _, s := range []string{
+		`[{"name":"a.ttf","size":10,"scan":[[0,12],[100,4]]},{"name":"b.otf","url":"https://x/b.otf","size":5}]`,
+		`[]`, `null`, `[null]`, `[{"NAME":"a","Scan":[[1],[1,2,3],null]}]`, `[{"scan":null}]`, `[{"scan":[]}]`, `{}`,
+		`[{"size":"1"}]`, `[{"size":1.5}]`, `[{"unknown":[{"a":1}],"name":"é"}]`, `[{"name":"a"}`, `[{"scan":[[1,2]],"scan":[[3]]}]`,
+	} {
+		var want []fontEntry
+		werr := json.Unmarshal([]byte(s), &want)
+		got, gerr := parseFontIndex([]byte(s))
+		if (werr == nil) != (gerr == nil) || werr == nil && !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %#v %v, want %#v %v", s, got, gerr, want, werr)
+		}
+	}
 }

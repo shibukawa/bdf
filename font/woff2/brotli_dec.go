@@ -7,7 +7,7 @@ import (
 	"io"
 	"sync"
 
-	brrr "github.com/molecule-man/go-brrr"
+	brrr "github.com/shibukawa/bdf/internal/brrr"
 )
 
 // The readers are pooled: a new one is 170 KiB of state and buffers, a

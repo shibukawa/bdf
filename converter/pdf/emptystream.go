@@ -3,7 +3,6 @@ package pdf
 import (
 	"bytes"
 	"io"
-	"regexp"
 	"sort"
 	"strings"
 )
@@ -72,16 +71,105 @@ const (
 	scanBack  = 64 << 10
 )
 
-const pdfSpace = `[\x00\t\n\f\r ]`
+// isPDFSpace reports whether c is white space in PDF: NUL, tab, LF, FF,
+// CR or space.
+func isPDFSpace(c byte) bool {
+	return c == 0 || c == '\t' || c == '\n' || c == '\f' || c == '\r' || c == ' '
+}
 
-var (
-	// the header of the object a stream dictionary is in: the last one before the stream
-	objHeader = regexp.MustCompile(`[0-9]+` + pdfSpace + `+[0-9]+` + pdfSpace + `+obj`)
-	// the Length of a stream, a number or a reference to one (not Length1 of a font file)
-	streamLength = regexp.MustCompile(`/Length` + pdfSpace + `+(([0-9]+)(?:` + pdfSpace + `+[0-9]+` + pdfSpace + `+R)?)`)
-	// streams that are never encrypted, or not with the document's filter
-	clearStream = regexp.MustCompile(`/Type` + pdfSpace + `*/XRef|/Crypt`)
-)
+func isDigit(c byte) bool { return '0' <= c && c <= '9' }
+
+// lastObjHeader returns the end of the last header of an object in b
+// ("12 0 obj": digits, space, digits, space, obj), or -1. (The regular
+// expression [0-9]+S+[0-9]+S+obj, without linking regexp.)
+func lastObjHeader(b []byte) int {
+	for end := len(b); ; {
+		i := bytes.LastIndex(b[:end], []byte("obj"))
+		if i < 0 {
+			return -1
+		}
+		end = i
+		j := i
+		for _, digits := range [...]bool{false, true, false, true} { // backwards: space, digits, space, digits
+			n := j
+			for j > 0 && (digits && isDigit(b[j-1]) || !digits && isPDFSpace(b[j-1])) {
+				j--
+			}
+			if j == n {
+				j = -1
+				break
+			}
+		}
+		if j >= 0 {
+			return i + len("obj")
+		}
+	}
+}
+
+// streamLength finds the Length of a stream dictionary, a number or a
+// reference to one ("/Length 16", "/Length 12 0 R"; not Length1 of a font
+// file): the value, and the end of its first number. (The regular
+// expression /LengthS+(([0-9]+)(?:S+[0-9]+S+R)?), without regexp.)
+func streamLength(dict []byte) (from, to, number int, ok bool) {
+	for at := 0; ; {
+		i := bytes.Index(dict[at:], []byte("/Length"))
+		if i < 0 {
+			return 0, 0, 0, false
+		}
+		i += at
+		at = i + 1
+		j := i + len("/Length")
+		spaces := func() bool {
+			n := j
+			for j < len(dict) && isPDFSpace(dict[j]) {
+				j++
+			}
+			return j > n
+		}
+		digits := func() bool {
+			n := j
+			for j < len(dict) && isDigit(dict[j]) {
+				j++
+			}
+			return j > n
+		}
+		if !spaces() {
+			continue
+		}
+		from = j
+		if !digits() {
+			continue
+		}
+		number, to = j, j
+		if spaces() && digits() && spaces() && j < len(dict) && dict[j] == 'R' {
+			to = j + 1
+		}
+		return from, to, number, true
+	}
+}
+
+// clearStream reports whether a stream dictionary is that of a stream that
+// is never encrypted, or not with the document's filter: /Type /XRef, or
+// /Crypt.
+func clearStream(dict []byte) bool {
+	if bytes.Contains(dict, []byte("/Crypt")) {
+		return true
+	}
+	for at := 0; ; {
+		i := bytes.Index(dict[at:], []byte("/Type"))
+		if i < 0 {
+			return false
+		}
+		j := at + i + len("/Type")
+		at = at + i + 1
+		for j < len(dict) && isPDFSpace(dict[j]) {
+			j++
+		}
+		if bytes.HasPrefix(dict[j:], []byte("/XRef")) {
+			return true
+		}
+	}
+}
 
 // emptyStreams returns rs with every stream that is 16 bytes long shown as
 // an empty one, or nil when the file has none. The streams are found by
@@ -154,26 +242,26 @@ func emptyStream(buf []byte, end int) []patch {
 		}
 		// its dictionary: all there is between the header of the object and the stream
 		start := max(0, kw-scanBack)
-		headers := objHeader.FindAllIndex(buf[start:kw], -1)
-		if headers == nil {
+		header := lastObjHeader(buf[start:kw])
+		if header < 0 {
 			return nil
 		}
-		dictAt := start + headers[len(headers)-1][1]
+		dictAt := start + header
 		dict := buf[dictAt:kw]
-		if t := bytes.TrimSpace(dict); !bytes.HasPrefix(t, []byte("<<")) || !bytes.HasSuffix(t, []byte(">>")) || clearStream.Match(dict) {
+		if t := bytes.TrimSpace(dict); !bytes.HasPrefix(t, []byte("<<")) || !bytes.HasSuffix(t, []byte(">>")) || clearStream(dict) {
 			return nil
 		}
-		m := streamLength.FindSubmatchIndex(dict)
-		if m == nil {
+		from, to, number, ok := streamLength(dict)
+		if !ok {
 			return nil
 		}
-		value := dict[m[2]:m[3]]
-		if m[3] == m[5] && string(value) != "16" {
+		value := dict[from:to]
+		if to == number && string(value) != "16" {
 			return nil // another length said, directly: not a stream of this shape
 		}
 		zero := bytes.Repeat([]byte{' '}, len(value))
 		zero[0] = '0'
-		return []patch{{at: int64(dictAt + m[2]), with: zero}, {at: int64(data), with: bytes.Repeat([]byte{'\n'}, ivOnly)}}
+		return []patch{{at: int64(dictAt + from), with: zero}, {at: int64(data), with: bytes.Repeat([]byte{'\n'}, ivOnly)}}
 	}
 	return nil
 }

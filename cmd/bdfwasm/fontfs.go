@@ -3,7 +3,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +13,8 @@ import (
 	"sync"
 	"syscall/js"
 	"time"
+
+	"github.com/shibukawa/bdf/internal/minijson"
 )
 
 // httpFS is the read-only fs.FS of a font directory on the web (see the
@@ -64,13 +65,8 @@ func newHTTPFS(base string) (*httpFS, error) {
 	if status != 200 {
 		return nil, fmt.Errorf("%sindex.json: HTTP %d", base, status)
 	}
-	var index []struct {
-		Name string     `json:"name"`
-		URL  string     `json:"url"`
-		Size int64      `json:"size"`
-		Scan [][2]int64 `json:"scan"`
-	}
-	if err := json.Unmarshal(data, &index); err != nil {
+	index, err := parseFontIndex(data)
+	if err != nil {
 		return nil, fmt.Errorf("%sindex.json: %w", base, err)
 	}
 	h := &httpFS{files: map[string]*httpFile{}}
@@ -104,6 +100,85 @@ func newHTTPFS(base string) (*httpFS, error) {
 	}
 	sort.Strings(h.names)
 	return h, nil
+}
+
+// fontEntry is a font of index.json.
+type fontEntry struct {
+	Name string     `json:"name"`
+	URL  string     `json:"url"`
+	Size int64      `json:"size"`
+	Scan [][2]int64 `json:"scan"`
+}
+
+// parseFontIndex reads index.json as json.Unmarshal reads it into
+// []fontEntry, without encoding/json (which costs the converters ~700 KB).
+func parseFontIndex(data []byte) ([]fontEntry, error) {
+	var index []fontEntry
+	d := minijson.NewDecoder(data)
+	if d.Null() {
+		return nil, d.End()
+	}
+	n := 0
+	d.Array("[]main.fontEntry", func(i int) error {
+		index = append(index, fontEntry{})
+		e := &index[i]
+		n = i + 1
+		return d.Object("main.fontEntry", func(name string) error {
+			switch {
+			case strings.EqualFold(name, "name"):
+				d.String(&e.Name)
+			case strings.EqualFold(name, "url"):
+				d.String(&e.URL)
+			case strings.EqualFold(name, "size"):
+				d.Int(&e.Size, 64, "int64")
+			case strings.EqualFold(name, "scan"):
+				if d.Null() {
+					e.Scan = nil
+					break
+				}
+				scan := e.Scan[:0]
+				d.Array("[][2]int64", func(j int) error {
+					var r [2]int64
+					if j < len(e.Scan) {
+						r = e.Scan[j]
+					}
+					if d.Null() {
+						scan = append(scan, r)
+						return nil
+					}
+					k := 0
+					d.Array("[2]int64", func(k2 int) error {
+						if k2 < 2 {
+							d.Int(&r[k2], 64, "int64")
+							k = k2 + 1
+						} else {
+							d.Skip()
+						}
+						return d.Err()
+					})
+					for ; k < 2; k++ {
+						r[k] = 0
+					}
+					scan = append(scan, r)
+					return d.Err()
+				})
+				if scan == nil {
+					scan = [][2]int64{}
+				}
+				e.Scan = scan
+			default:
+				d.Skip()
+			}
+			return d.Err()
+		})
+	})
+	if err := d.End(); err != nil {
+		return nil, err
+	}
+	if index == nil {
+		index = []fontEntry{}
+	}
+	return index[:n], nil
 }
 
 // fetchRange fetches [off, off+n) and keeps it; a server that ignores the

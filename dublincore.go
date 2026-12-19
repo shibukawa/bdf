@@ -1,9 +1,10 @@
 package bdf
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/shibukawa/bdf/internal/minijson"
 )
 
 // DublinCore describes the document with the fifteen elements of the Dublin
@@ -120,26 +121,17 @@ func SplitKeywords(s string) DCValues {
 
 // MarshalJSON writes one value as a string and several as an array.
 func (v DCValues) MarshalJSON() ([]byte, error) {
-	if len(v) == 1 {
-		return json.Marshal(v[0])
-	}
-	return json.Marshal([]string(v))
+	var w minijson.Writer
+	v.write(&w)
+	return w.B, nil
 }
 
 // UnmarshalJSON accepts a string, an array of strings or null.
 func (v *DCValues) UnmarshalJSON(b []byte) error {
-	if len(b) > 0 && b[0] == '"' {
-		var s string
-		if err := json.Unmarshal(b, &s); err != nil {
-			return err
-		}
-		*v = DCValues{s}
-		return nil
-	}
-	var a []string
-	if err := json.Unmarshal(b, &a); err != nil {
+	d := minijson.NewDecoder(b)
+	v.read(d)
+	if err := d.End(); err != nil {
 		return fmt.Errorf("bdf: a Dublin Core value must be a string or an array of strings: %s", b)
 	}
-	*v = a
 	return nil
 }

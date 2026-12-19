@@ -3,7 +3,6 @@ package bdf
 import (
 	"bytes"
 	"crypto/cipher"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -197,7 +196,7 @@ func readManifest(b []byte, m *Manifest) error {
 	if len(b) > MaxManifestSize {
 		return &FormatError{Msg: "manifest too large"}
 	}
-	if err := json.Unmarshal(b, m); err != nil {
+	if err := unmarshalManifest(b, m); err != nil {
 		return err
 	}
 	return m.check()
