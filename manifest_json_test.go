@@ -32,7 +32,7 @@ func randManifest(rng *rand.Rand) *Manifest {
 		case 1:
 			return float32(math.Copysign(0, -1))
 		case 2:
-			return math.Float32frombits(rng.Uint32() &^ (0xff << 23) | uint32(rng.IntN(254)+1)<<23)
+			return math.Float32frombits(rng.Uint32()&^(0xff<<23) | uint32(rng.IntN(254)+1)<<23)
 		case 3:
 			return 1e-7
 		}

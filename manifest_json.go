@@ -10,10 +10,11 @@ import (
 
 // The JSON of manifests, written and read without encoding/json (whose
 // reflection keeps the methods and type information of every type a program
-// puts in an interface: about 700 KB of the converters). What is written is
+// puts in an interface: about 550 KB of the converters). What is written is
 // what json.Marshal writes from the struct tags of manifest.go, byte for
 // byte, and what is read is what json.Unmarshal reads; manifest_json_test.go
-// checks both against encoding/json.
+// checks both against encoding/json. The code is loops rather than
+// callbacks: closures cost the most in the wasm builds.
 
 // marshalManifest returns the JSON of a manifest, as json.Marshal.
 func marshalManifest(m *Manifest) ([]byte, error) {
@@ -51,110 +52,108 @@ func pick(name string, names ...string) string {
 func writeManifest(w *minijson.Writer, m *Manifest) {
 	w.Raw(`{"bdf":`)
 	w.Int(int64(m.BDF))
-	if m.Encryption != nil {
-		w.Key("encryption", false)
-		writeEncryption(w, m.Encryption)
+	if e := m.Encryption; e != nil {
+		w.Raw(`,"encryption":{"cipher":`)
+		w.String(e.Cipher)
+		w.Raw(`,"keys":`)
+		if e.Keys == nil {
+			w.Raw("null")
+		} else {
+			w.Raw("[")
+			for i := range e.Keys {
+				if i > 0 {
+					w.Raw(",")
+				}
+				writeKeySlot(w, &e.Keys[i])
+			}
+			w.Raw("]")
+		}
+		w.Raw(`,"manifest":{"part":`)
+		w.String(e.Manifest.Part.String())
+		w.Raw(`,"enc":`)
+		w.String(e.Manifest.Enc)
+		w.Raw("}}")
 	}
 	if m.Opset != 0 {
-		w.Key("opset", false)
+		w.Raw(`,"opset":`)
 		w.Int(int64(m.Opset))
 	}
 	if m.Unit != "" {
-		w.Key("unit", false)
+		w.Raw(`,"unit":`)
 		w.String(m.Unit)
 	}
 	if !m.Meta.DC.allNil() || m.Meta.Source != "" || m.Meta.Generator != "" { // omitzero
-		w.Key("meta", false)
+		w.Raw(`,"meta":`)
 		writeMeta(w, &m.Meta)
 	}
-	if m.Segment != nil {
-		w.Key("segment", false)
-		writeSegment(w, m.Segment)
+	if s := m.Segment; s != nil {
+		w.Raw(`,"segment":{"view":`)
+		w.String(s.View)
+		w.Raw(`,"from":`)
+		w.Int(int64(s.From))
+		w.Raw(`,"to":`)
+		w.Int(int64(s.To))
+		w.Raw("}")
 	}
 	if len(m.Views) > 0 {
-		w.Key("views", false)
-		writeSlice(w, m.Views, func(v *View) {
-			if v == nil {
-				w.Raw("null")
-			} else {
-				writeView(w, v)
+		w.Raw(`,"views":[`)
+		for i, v := range m.Views {
+			if i > 0 {
+				w.Raw(",")
 			}
-		})
+			writeView(w, v)
+		}
+		w.Raw("]")
 	}
 	if len(m.Tables) > 0 {
-		w.Key("tables", false)
-		writeSlice(w, m.Tables, func(t *Table) {
-			if t == nil {
-				w.Raw("null")
-			} else {
-				writeTable(w, t)
+		w.Raw(`,"tables":[`)
+		for i, t := range m.Tables {
+			if i > 0 {
+				w.Raw(",")
 			}
-		})
+			writeTable(w, t)
+		}
+		w.Raw("]")
 	}
-	w.Key("parts", false)
-	writeSlice(w, m.Parts, func(e PartEntry) { writePart(w, &e) })
+	w.Raw(`,"parts":`)
+	if m.Parts == nil {
+		w.Raw("null")
+	} else {
+		w.Raw("[")
+		for i := range m.Parts {
+			if i > 0 {
+				w.Raw(",")
+			}
+			writePart(w, &m.Parts[i])
+		}
+		w.Raw("]")
+	}
 	w.Raw("}")
 }
 
-// writeSlice writes a slice, or null for nil.
-func writeSlice[T any](w *minijson.Writer, s []T, elem func(T)) {
-	if s == nil {
-		w.Raw("null")
-		return
+func writeKeySlot(w *minijson.Writer, s *KeySlot) {
+	w.Raw(`{"type":`)
+	w.String(s.Type)
+	w.Raw(`,"kdf":`)
+	w.String(s.KDF)
+	if s.Iter != 0 {
+		w.Raw(`,"iter":`)
+		w.Int(int64(s.Iter))
 	}
-	w.Raw("[")
-	for i, v := range s {
-		if i > 0 {
-			w.Raw(",")
-		}
-		elem(v)
+	if len(s.Salt) > 0 {
+		w.Raw(`,"salt":`)
+		w.Bytes(s.Salt)
 	}
-	w.Raw("]")
-}
-
-func writeEncryption(w *minijson.Writer, e *Encryption) {
-	w.Raw(`{"cipher":`)
-	w.String(e.Cipher)
-	w.Key("keys", false)
-	writeSlice(w, e.Keys, func(s KeySlot) {
-		w.Raw(`{"type":`)
-		w.String(s.Type)
-		w.Key("kdf", false)
-		w.String(s.KDF)
-		if s.Iter != 0 {
-			w.Key("iter", false)
-			w.Int(int64(s.Iter))
-		}
-		if len(s.Salt) > 0 {
-			w.Key("salt", false)
-			w.Bytes(s.Salt)
-		}
-		if s.Crv != "" {
-			w.Key("crv", false)
-			w.String(s.Crv)
-		}
-		if len(s.EPK) > 0 {
-			w.Key("epk", false)
-			w.Bytes(s.EPK)
-		}
-		w.Key("key", false)
-		w.Bytes(s.Key)
-		w.Raw("}")
-	})
-	w.Raw(`,"manifest":{"part":`)
-	w.String(e.Manifest.Part.String())
-	w.Key("enc", false)
-	w.String(e.Manifest.Enc)
-	w.Raw("}}")
-}
-
-func writeSegment(w *minijson.Writer, s *Segment) {
-	w.Raw(`{"view":`)
-	w.String(s.View)
-	w.Key("from", false)
-	w.Int(int64(s.From))
-	w.Key("to", false)
-	w.Int(int64(s.To))
+	if s.Crv != "" {
+		w.Raw(`,"crv":`)
+		w.String(s.Crv)
+	}
+	if len(s.EPK) > 0 {
+		w.Raw(`,"epk":`)
+		w.Bytes(s.EPK)
+	}
+	w.Raw(`,"key":`)
+	w.Bytes(s.Key)
 	w.Raw("}")
 }
 
@@ -202,116 +201,109 @@ func (dc *DublinCore) allNil() bool {
 
 // write writes one value as a string and several as an array.
 func (v DCValues) write(w *minijson.Writer) {
-	if len(v) == 1 {
+	switch {
+	case len(v) == 1:
 		w.String(v[0])
-		return
+	case v == nil:
+		w.Raw("null")
+	default:
+		w.Raw("[")
+		for i, s := range v {
+			if i > 0 {
+				w.Raw(",")
+			}
+			w.String(s)
+		}
+		w.Raw("]")
 	}
-	writeSlice(w, []string(v), w.String)
+}
+
+func writeFloats(w *minijson.Writer, fs ...float32) {
+	for i, f := range fs {
+		if i > 0 {
+			w.Raw(",")
+		}
+		w.Float(float64(f), 32)
+	}
 }
 
 func writeView(w *minijson.Writer, v *View) {
+	if v == nil {
+		w.Raw("null")
+		return
+	}
 	w.Raw(`{"id":`)
 	w.String(v.ID)
-	w.Key("kind", false)
+	w.Raw(`,"kind":`)
 	w.String(v.Kind)
 	if v.Title != "" {
-		w.Key("title", false)
+		w.Raw(`,"title":`)
 		w.String(v.Title)
 	}
 	if v.TextIndex != "" {
-		w.Key("textIndex", false)
+		w.Raw(`,"textIndex":`)
 		w.String(v.TextIndex)
 	}
 	if len(v.Pages) > 0 {
-		w.Key("pages", false)
-		writeSlice(w, v.Pages, func(p *Page) {
-			if p == nil {
-				w.Raw("null")
-				return
+		w.Raw(`,"pages":[`)
+		for i, p := range v.Pages {
+			if i > 0 {
+				w.Raw(",")
 			}
-			w.Raw(`{"w":`)
-			w.Float(float64(p.W), 32)
-			w.Key("h", false)
-			w.Float(float64(p.H), 32)
-			if p.Body != nil {
-				w.Key("body", false)
-				w.Raw(`{"x":`)
-				w.Float(float64(p.Body.X), 32)
-				w.Key("y", false)
-				w.Float(float64(p.Body.Y), 32)
-				w.Key("w", false)
-				w.Float(float64(p.Body.W), 32)
-				w.Key("h", false)
-				w.Float(float64(p.Body.H), 32)
-				w.Raw("}")
-			}
-			w.Key("layers", false)
-			writeSlice(w, p.Layers, func(l Layer) {
-				w.Raw(`{"role":`)
-				w.String(l.Role)
-				w.Key("obj", false)
-				w.String(l.Obj.String())
-				w.Raw("}")
-			})
-			w.Raw("}")
-		})
+			writePage(w, p)
+		}
+		w.Raw("]")
 	}
 	if v.Continuous != nil {
-		w.Key("continuous", false)
-		w.Raw(`{"gap":`)
+		w.Raw(`,"continuous":{"gap":`)
 		w.Float(float64(v.Continuous.Gap), 32)
 		w.Raw("}")
 	}
 	if v.Direction != "" {
-		w.Key("direction", false)
+		w.Raw(`,"direction":`)
 		w.String(v.Direction)
 	}
 	if v.Tile != 0 {
-		w.Key("tile", false)
+		w.Raw(`,"tile":`)
 		w.Float(float64(v.Tile), 32)
 	}
-	runs := func(name string, rs []Run) {
+	for k, rs := range [2][]Run{v.Cols, v.Rows} {
 		if len(rs) == 0 {
-			return
+			continue
 		}
-		w.Key(name, false)
-		writeSlice(w, rs, func(r Run) {
+		w.Raw([2]string{`,"cols":[`, `,"rows":[`}[k])
+		for i, r := range rs {
+			if i > 0 {
+				w.Raw(",")
+			}
 			w.Raw("[")
-			w.Float(float64(r[0]), 32)
-			w.Raw(",")
-			w.Float(float64(r[1]), 32)
+			writeFloats(w, r[0], r[1])
 			w.Raw("]")
-		})
-	}
-	runs("cols", v.Cols)
-	runs("rows", v.Rows)
-	if v.Freeze != nil {
-		w.Key("freeze", false)
-		w.Raw("{")
-		first := true
-		if v.Freeze.Cols != 0 {
-			w.Key("cols", true)
-			w.Int(int64(v.Freeze.Cols))
-			first = false
 		}
-		if v.Freeze.Rows != 0 {
-			w.Key("rows", first)
-			w.Int(int64(v.Freeze.Rows))
+		w.Raw("]")
+	}
+	if f := v.Freeze; f != nil {
+		w.Raw(`,"freeze":{`)
+		if f.Cols != 0 {
+			w.Raw(`"cols":`)
+			w.Int(int64(f.Cols))
+		}
+		if f.Rows != 0 {
+			w.Key("rows", f.Cols == 0)
+			w.Int(int64(f.Rows))
 		}
 		w.Raw("}")
 	}
 	if v.Gridlines {
-		w.Key("gridlines", false)
-		w.Bool(true)
+		w.Raw(`,"gridlines":true`)
 	}
 	if len(v.Tiles) > 0 {
-		w.Key("tiles", false)
 		keys := make([]string, 0, len(v.Tiles))
 		for k := range v.Tiles {
 			keys = append(keys, k)
 		}
 		slices.Sort(keys)
-		w.Raw("{")
+		w.Raw(`,"tiles":{`)
 		for i, k := range keys {
 			w.Key(k, i == 0)
 			w.String(v.Tiles[k])
@@ -319,18 +311,17 @@ func writeView(w *minijson.Writer, v *View) {
 		w.Raw("}")
 	}
 	if v.TilesRef != "" {
-		w.Key("tilesRef", false)
+		w.Raw(`,"tilesRef":`)
 		w.String(v.TilesRef)
 	}
 	if p := v.Play; p != nil {
-		w.Key("play", false)
-		w.Raw("{")
+		w.Raw(`,"play":{`)
 		first := true
-		for _, f := range [...]struct{ name, v string }{{"seq", p.Seq}, {"audio", p.Audio}, {"type", p.Type}, {"cues", p.Cues}} {
-			if f.v != "" {
-				w.Key(f.name, first)
+		for i, s := range [4]string{p.Seq, p.Audio, p.Type, p.Cues} {
+			if s != "" {
+				w.Key([4]string{"seq", "audio", "type", "cues"}[i], first)
 				first = false
-				w.String(f.v)
+				w.String(s)
 			}
 		}
 		w.Raw("}")
@@ -338,31 +329,84 @@ func writeView(w *minijson.Writer, v *View) {
 	w.Raw("}")
 }
 
+func writePage(w *minijson.Writer, p *Page) {
+	if p == nil {
+		w.Raw("null")
+		return
+	}
+	w.Raw(`{"w":`)
+	w.Float(float64(p.W), 32)
+	w.Raw(`,"h":`)
+	w.Float(float64(p.H), 32)
+	if b := p.Body; b != nil {
+		w.Raw(`,"body":{"x":`)
+		w.Float(float64(b.X), 32)
+		w.Raw(`,"y":`)
+		w.Float(float64(b.Y), 32)
+		w.Raw(`,"w":`)
+		w.Float(float64(b.W), 32)
+		w.Raw(`,"h":`)
+		w.Float(float64(b.H), 32)
+		w.Raw("}")
+	}
+	w.Raw(`,"layers":`)
+	if p.Layers == nil {
+		w.Raw("null")
+	} else {
+		w.Raw("[")
+		for i, l := range p.Layers {
+			if i > 0 {
+				w.Raw(",")
+			}
+			w.Raw(`{"role":`)
+			w.String(l.Role)
+			w.Raw(`,"obj":`)
+			w.String(l.Obj.String())
+			w.Raw("}")
+		}
+		w.Raw("]")
+	}
+	w.Raw("}")
+}
+
 func writeTable(w *minijson.Writer, t *Table) {
+	if t == nil {
+		w.Raw("null")
+		return
+	}
 	w.Raw(`{"id":`)
 	w.String(t.ID)
 	if t.Title != "" {
-		w.Key("title", false)
+		w.Raw(`,"title":`)
 		w.String(t.Title)
 	}
-	w.Key("part", false)
+	w.Raw(`,"part":`)
 	w.String(t.Part)
-	w.Key("rows", false)
+	w.Raw(`,"rows":`)
 	w.Int(t.Rows)
-	w.Key("columns", false)
-	writeSlice(w, t.Columns, func(c TableColumn) {
-		w.Raw(`{"name":`)
-		w.String(c.Name)
-		w.Key("type", false)
-		w.String(c.Type)
-		w.Raw("}")
-	})
+	w.Raw(`,"columns":`)
+	if t.Columns == nil {
+		w.Raw("null")
+	} else {
+		w.Raw("[")
+		for i, c := range t.Columns {
+			if i > 0 {
+				w.Raw(",")
+			}
+			w.Raw(`{"name":`)
+			w.String(c.Name)
+			w.Raw(`,"type":`)
+			w.String(c.Type)
+			w.Raw("}")
+		}
+		w.Raw("]")
+	}
 	if t.View != "" {
-		w.Key("view", false)
+		w.Raw(`,"view":`)
 		w.String(t.View)
 	}
 	if t.Page != 0 {
-		w.Key("page", false)
+		w.Raw(`,"page":`)
 		w.Int(int64(t.Page))
 	}
 	w.Raw("}")
@@ -371,18 +415,18 @@ func writeTable(w *minijson.Writer, t *Table) {
 func writePart(w *minijson.Writer, e *PartEntry) {
 	w.Raw(`{"h":`)
 	w.String(e.H.String())
-	w.Key("t", false)
+	w.Raw(`,"t":`)
 	w.String(e.T)
-	w.Key("enc", false)
+	w.Raw(`,"enc":`)
 	w.String(e.Enc)
-	w.Key("len", false)
+	w.Raw(`,"len":`)
 	w.Int(int64(e.Len))
-	w.Key("size", false)
+	w.Raw(`,"size":`)
 	w.Int(int64(e.Size))
-	w.Key("off", false)
+	w.Raw(`,"off":`)
 	w.Int(e.Off)
 	if e.Sealed != (Hash{}) {
-		w.Key("sealed", false)
+		w.Raw(`,"sealed":`)
 		w.String(e.Sealed.String())
 	}
 	w.Raw("}")
@@ -427,25 +471,26 @@ func readHash(d *minijson.Decoder, h *Hash) {
 	*h = v
 }
 
-// readSlice reads an array into a slice, as encoding/json: the elements
-// there are decoded into, an empty array is an empty slice, null is nil.
-func readSlice[T any](d *minijson.Decoder, s *[]T, typ string, elem func(*T)) {
+// readSlice reads an array into a slice with elem, as encoding/json: the
+// elements there are decoded into, an empty array is an empty slice, null
+// is nil.
+func readSlice[T any](d *minijson.Decoder, s *[]T, typ string, elem func(*minijson.Decoder, *T)) {
 	if d.Peek() == 'n' {
 		d.Null()
 		*s = nil
 		return
 	}
-	v := *s
-	n := 0
-	d.Array(typ, func(i int) error {
-		if i >= len(v) {
-			var zero T
-			v = append(v, zero)
+	v, n := *s, 0
+	if d.Open('[', typ) {
+		for first := true; d.Next('[', first); first = false {
+			if n >= len(v) {
+				var zero T
+				v = append(v, zero)
+			}
+			elem(d, &v[n])
+			n++
 		}
-		elem(&v[i])
-		n = i + 1
-		return d.Err()
-	})
+	}
 	if d.Err() != nil {
 		return
 	}
@@ -455,30 +500,36 @@ func readSlice[T any](d *minijson.Decoder, s *[]T, typ string, elem func(*T)) {
 	*s = v[:n]
 }
 
-// readPtr reads an object into a pointer, made when nil; null makes it nil.
-func readPtr[T any](d *minijson.Decoder, p **T, read func(*T)) {
+// openPtr reads null into a pointer (nil) and returns false, or makes it for
+// an object and returns true; other values are a TypeError for typ.
+func openPtr[T any](d *minijson.Decoder, p **T, typ string) bool {
 	switch d.Peek() {
 	case 'n':
 		d.Null()
 		*p = nil
+		return false
 	case '{':
 		if *p == nil {
 			*p = new(T)
 		}
-		read(*p)
-	default:
-		var t T
-		read(&t) // the mismatch
+		return true
 	}
+	d.Mismatch(typ)
+	return false
 }
 
 func readManifestJSON(d *minijson.Decoder, m *Manifest) {
-	d.Object("bdf.Manifest", func(name string) error {
-		switch pick(name, "bdf", "encryption", "opset", "unit", "meta", "segment", "views", "tables", "parts") {
+	if !d.Open('{', "bdf.Manifest") {
+		return
+	}
+	for first := true; d.Next('{', first); first = false {
+		switch pick(d.Name, "bdf", "encryption", "opset", "unit", "meta", "segment", "views", "tables", "parts") {
 		case "bdf":
 			readInt(d, &m.BDF)
 		case "encryption":
-			readPtr(d, &m.Encryption, func(e *Encryption) { readEncryption(d, e) })
+			if openPtr(d, &m.Encryption, "bdf.Encryption") {
+				readEncryption(d, m.Encryption)
+			}
 		case "opset":
 			readInt(d, &m.Opset)
 		case "unit":
@@ -486,56 +537,37 @@ func readManifestJSON(d *minijson.Decoder, m *Manifest) {
 		case "meta":
 			readMeta(d, &m.Meta)
 		case "segment":
-			readPtr(d, &m.Segment, func(s *Segment) { readSegment(d, s) })
+			if openPtr(d, &m.Segment, "bdf.Segment") {
+				readSegment(d, m.Segment)
+			}
 		case "views":
-			readSlice(d, &m.Views, "[]*bdf.View", func(v **View) {
-				readPtr(d, v, func(v *View) { readView(d, v) })
-			})
+			readSlice(d, &m.Views, "[]*bdf.View", readViewPtr)
 		case "tables":
-			readSlice(d, &m.Tables, "[]*bdf.Table", func(t **Table) {
-				readPtr(d, t, func(t *Table) { readTable(d, t) })
-			})
+			readSlice(d, &m.Tables, "[]*bdf.Table", readTablePtr)
 		case "parts":
-			readSlice(d, &m.Parts, "[]bdf.PartEntry", func(e *PartEntry) { readPart(d, e) })
+			readSlice(d, &m.Parts, "[]bdf.PartEntry", readPart)
 		default:
 			d.Skip()
 		}
-		return d.Err()
-	})
+	}
 }
 
 func readEncryption(d *minijson.Decoder, e *Encryption) {
-	d.Object("bdf.Encryption", func(name string) error {
-		switch pick(name, "cipher", "keys", "manifest") {
+	if !d.Open('{', "bdf.Encryption") {
+		return
+	}
+	for first := true; d.Next('{', first); first = false {
+		switch pick(d.Name, "cipher", "keys", "manifest") {
 		case "cipher":
 			d.String(&e.Cipher)
 		case "keys":
-			readSlice(d, &e.Keys, "[]bdf.KeySlot", func(s *KeySlot) {
-				d.Object("bdf.KeySlot", func(name string) error {
-					switch pick(name, "type", "kdf", "iter", "salt", "crv", "epk", "key") {
-					case "type":
-						d.String(&s.Type)
-					case "kdf":
-						d.String(&s.KDF)
-					case "iter":
-						readInt(d, &s.Iter)
-					case "salt":
-						d.Bytes(&s.Salt)
-					case "crv":
-						d.String(&s.Crv)
-					case "epk":
-						d.Bytes(&s.EPK)
-					case "key":
-						d.Bytes(&s.Key)
-					default:
-						d.Skip()
-					}
-					return d.Err()
-				})
-			})
+			readSlice(d, &e.Keys, "[]bdf.KeySlot", readKeySlot)
 		case "manifest":
-			d.Object("bdf.SealedManifest", func(name string) error {
-				switch pick(name, "part", "enc") {
+			if !d.Open('{', "bdf.SealedManifest") {
+				break
+			}
+			for first := true; d.Next('{', first); first = false {
+				switch pick(d.Name, "part", "enc") {
 				case "part":
 					readHash(d, &e.Manifest.Part)
 				case "enc":
@@ -543,18 +575,45 @@ func readEncryption(d *minijson.Decoder, e *Encryption) {
 				default:
 					d.Skip()
 				}
-				return d.Err()
-			})
+			}
 		default:
 			d.Skip()
 		}
-		return d.Err()
-	})
+	}
+}
+
+func readKeySlot(d *minijson.Decoder, s *KeySlot) {
+	if !d.Open('{', "bdf.KeySlot") {
+		return
+	}
+	for first := true; d.Next('{', first); first = false {
+		switch pick(d.Name, "type", "kdf", "iter", "salt", "crv", "epk", "key") {
+		case "type":
+			d.String(&s.Type)
+		case "kdf":
+			d.String(&s.KDF)
+		case "iter":
+			readInt(d, &s.Iter)
+		case "salt":
+			d.Bytes(&s.Salt)
+		case "crv":
+			d.String(&s.Crv)
+		case "epk":
+			d.Bytes(&s.EPK)
+		case "key":
+			d.Bytes(&s.Key)
+		default:
+			d.Skip()
+		}
+	}
 }
 
 func readSegment(d *minijson.Decoder, s *Segment) {
-	d.Object("bdf.Segment", func(name string) error {
-		switch pick(name, "view", "from", "to") {
+	if !d.Open('{', "bdf.Segment") {
+		return
+	}
+	for first := true; d.Next('{', first); first = false {
+		switch pick(d.Name, "view", "from", "to") {
 		case "view":
 			d.String(&s.View)
 		case "from":
@@ -564,22 +623,26 @@ func readSegment(d *minijson.Decoder, s *Segment) {
 		default:
 			d.Skip()
 		}
-		return d.Err()
-	})
+	}
 }
 
 func readMeta(d *minijson.Decoder, m *Meta) {
-	d.Object("bdf.Meta", func(name string) error {
-		switch pick(name, "dc", "source", "generator") {
+	if !d.Open('{', "bdf.Meta") {
+		return
+	}
+	for first := true; d.Next('{', first); first = false {
+		switch pick(d.Name, "dc", "source", "generator") {
 		case "dc":
-			d.Object("bdf.DublinCore", func(name string) error {
-				if f := m.DC.Field(pick(name, DCTerms...)); f != nil {
+			if !d.Open('{', "bdf.DublinCore") {
+				break
+			}
+			for first := true; d.Next('{', first); first = false {
+				if f := m.DC.Field(pick(d.Name, DCTerms...)); f != nil {
 					f.read(d)
 				} else {
 					d.Skip()
 				}
-				return d.Err()
-			})
+			}
 		case "source":
 			d.String(&m.Source)
 		case "generator":
@@ -587,8 +650,7 @@ func readMeta(d *minijson.Decoder, m *Meta) {
 		default:
 			d.Skip()
 		}
-		return d.Err()
-	})
+	}
 }
 
 // read accepts a string, an array of strings or null (nil).
@@ -601,7 +663,7 @@ func (v *DCValues) read(d *minijson.Decoder) {
 		}
 	case 'n', '[':
 		var a []string
-		readSlice(d, &a, "[]string", func(s *string) { d.String(s) })
+		readSlice(d, &a, "[]string", readString)
 		if d.Err() == nil {
 			*v = a
 		}
@@ -610,9 +672,20 @@ func (v *DCValues) read(d *minijson.Decoder) {
 	}
 }
 
+func readString(d *minijson.Decoder, s *string) { d.String(s) }
+
+func readViewPtr(d *minijson.Decoder, p **View) {
+	if openPtr(d, p, "bdf.View") {
+		readView(d, *p)
+	}
+}
+
 func readView(d *minijson.Decoder, v *View) {
-	d.Object("bdf.View", func(name string) error {
-		switch pick(name, "id", "kind", "title", "textIndex", "pages", "continuous", "direction", "tile", "cols", "rows", "freeze", "gridlines", "tiles", "tilesRef", "play") {
+	if !d.Open('{', "bdf.View") {
+		return
+	}
+	for first := true; d.Next('{', first); first = false {
+		switch pick(d.Name, "id", "kind", "title", "textIndex", "pages", "continuous", "direction", "tile", "cols", "rows", "freeze", "gridlines", "tiles", "tilesRef", "play") {
 		case "id":
 			d.String(&v.ID)
 		case "kind":
@@ -622,158 +695,177 @@ func readView(d *minijson.Decoder, v *View) {
 		case "textIndex":
 			d.String(&v.TextIndex)
 		case "pages":
-			readSlice(d, &v.Pages, "[]*bdf.Page", func(p **Page) {
-				readPtr(d, p, func(p *Page) { readPage(d, p) })
-			})
+			readSlice(d, &v.Pages, "[]*bdf.Page", readPagePtr)
 		case "continuous":
-			readPtr(d, &v.Continuous, func(c *Continuous) {
-				d.Object("bdf.Continuous", func(name string) error {
-					if pick(name, "gap") != "" {
-						readFloat32(d, &c.Gap)
-					} else {
-						d.Skip()
-					}
-					return d.Err()
-				})
-			})
+			if !openPtr(d, &v.Continuous, "bdf.Continuous") || !d.Open('{', "bdf.Continuous") {
+				break
+			}
+			for first := true; d.Next('{', first); first = false {
+				if pick(d.Name, "gap") != "" {
+					readFloat32(d, &v.Continuous.Gap)
+				} else {
+					d.Skip()
+				}
+			}
 		case "direction":
 			d.String(&v.Direction)
 		case "tile":
 			readFloat32(d, &v.Tile)
 		case "cols":
-			readSlice(d, &v.Cols, "[]bdf.Run", func(r *Run) { readRun(d, r) })
+			readSlice(d, &v.Cols, "[]bdf.Run", readRun)
 		case "rows":
-			readSlice(d, &v.Rows, "[]bdf.Run", func(r *Run) { readRun(d, r) })
+			readSlice(d, &v.Rows, "[]bdf.Run", readRun)
 		case "freeze":
-			readPtr(d, &v.Freeze, func(f *Freeze) {
-				d.Object("bdf.Freeze", func(name string) error {
-					switch pick(name, "cols", "rows") {
-					case "cols":
-						readInt(d, &f.Cols)
-					case "rows":
-						readInt(d, &f.Rows)
-					default:
-						d.Skip()
-					}
-					return d.Err()
-				})
-			})
+			if !openPtr(d, &v.Freeze, "bdf.Freeze") || !d.Open('{', "bdf.Freeze") {
+				break
+			}
+			for first := true; d.Next('{', first); first = false {
+				switch pick(d.Name, "cols", "rows") {
+				case "cols":
+					readInt(d, &v.Freeze.Cols)
+				case "rows":
+					readInt(d, &v.Freeze.Rows)
+				default:
+					d.Skip()
+				}
+			}
 		case "gridlines":
 			d.Bool(&v.Gridlines)
 		case "tiles":
-			if d.Peek() == 'n' {
-				d.Null()
+			if d.Null() {
 				v.Tiles = nil
 				break
 			}
 			if d.Peek() == '{' && v.Tiles == nil {
 				v.Tiles = map[string]string{}
 			}
-			d.Object("map[string]string", func(name string) error {
-				s := ""
+			if !d.Open('{', "map[string]string") {
+				break
+			}
+			for first := true; d.Next('{', first); first = false {
+				name, s := d.Name, ""
 				if d.String(&s) == nil {
 					v.Tiles[name] = s
 				}
-				return d.Err()
-			})
+			}
 		case "tilesRef":
 			d.String(&v.TilesRef)
 		case "play":
-			readPtr(d, &v.Play, func(p *Play) {
-				d.Object("bdf.Play", func(name string) error {
-					switch pick(name, "seq", "audio", "type", "cues") {
-					case "seq":
-						d.String(&p.Seq)
-					case "audio":
-						d.String(&p.Audio)
-					case "type":
-						d.String(&p.Type)
-					case "cues":
-						d.String(&p.Cues)
-					default:
-						d.Skip()
-					}
-					return d.Err()
-				})
-			})
+			if !openPtr(d, &v.Play, "bdf.Play") || !d.Open('{', "bdf.Play") {
+				break
+			}
+			p := v.Play
+			for first := true; d.Next('{', first); first = false {
+				switch pick(d.Name, "seq", "audio", "type", "cues") {
+				case "seq":
+					d.String(&p.Seq)
+				case "audio":
+					d.String(&p.Audio)
+				case "type":
+					d.String(&p.Type)
+				case "cues":
+					d.String(&p.Cues)
+				default:
+					d.Skip()
+				}
+			}
 		default:
 			d.Skip()
 		}
-		return d.Err()
-	})
+	}
 }
 
 // readRun reads an array into the two numbers of a run: the rest of a
 // shorter array is 0, the rest of a longer one is left out.
 func readRun(d *minijson.Decoder, r *Run) {
-	if d.Peek() == 'n' {
-		d.Null()
+	if !d.Open('[', "bdf.Run") {
 		return
 	}
 	n := 0
-	d.Array("bdf.Run", func(i int) error {
-		if i < len(r) {
-			readFloat32(d, &r[i])
-			n = i + 1
+	for first := true; d.Next('[', first); first = false {
+		if n < len(r) {
+			readFloat32(d, &r[n])
+			n++
 		} else {
 			d.Skip()
 		}
-		return d.Err()
-	})
+	}
 	for ; n < len(r) && d.Err() == nil; n++ {
 		r[n] = 0
 	}
 }
 
+func readPagePtr(d *minijson.Decoder, p **Page) {
+	if openPtr(d, p, "bdf.Page") {
+		readPage(d, *p)
+	}
+}
+
 func readPage(d *minijson.Decoder, p *Page) {
-	d.Object("bdf.Page", func(name string) error {
-		switch pick(name, "w", "h", "body", "layers") {
+	if !d.Open('{', "bdf.Page") {
+		return
+	}
+	for first := true; d.Next('{', first); first = false {
+		switch pick(d.Name, "w", "h", "body", "layers") {
 		case "w":
 			readFloat32(d, &p.W)
 		case "h":
 			readFloat32(d, &p.H)
 		case "body":
-			readPtr(d, &p.Body, func(b *RectDef) {
-				d.Object("bdf.RectDef", func(name string) error {
-					switch pick(name, "x", "y", "w", "h") {
-					case "x":
-						readFloat32(d, &b.X)
-					case "y":
-						readFloat32(d, &b.Y)
-					case "w":
-						readFloat32(d, &b.W)
-					case "h":
-						readFloat32(d, &b.H)
-					default:
-						d.Skip()
-					}
-					return d.Err()
-				})
-			})
+			if !openPtr(d, &p.Body, "bdf.RectDef") || !d.Open('{', "bdf.RectDef") {
+				break
+			}
+			b := p.Body
+			for first := true; d.Next('{', first); first = false {
+				switch pick(d.Name, "x", "y", "w", "h") {
+				case "x":
+					readFloat32(d, &b.X)
+				case "y":
+					readFloat32(d, &b.Y)
+				case "w":
+					readFloat32(d, &b.W)
+				case "h":
+					readFloat32(d, &b.H)
+				default:
+					d.Skip()
+				}
+			}
 		case "layers":
-			readSlice(d, &p.Layers, "[]bdf.Layer", func(l *Layer) {
-				d.Object("bdf.Layer", func(name string) error {
-					switch pick(name, "role", "obj") {
-					case "role":
-						d.String(&l.Role)
-					case "obj":
-						readHash(d, &l.Obj)
-					default:
-						d.Skip()
-					}
-					return d.Err()
-				})
-			})
+			readSlice(d, &p.Layers, "[]bdf.Layer", readLayer)
 		default:
 			d.Skip()
 		}
-		return d.Err()
-	})
+	}
+}
+
+func readLayer(d *minijson.Decoder, l *Layer) {
+	if !d.Open('{', "bdf.Layer") {
+		return
+	}
+	for first := true; d.Next('{', first); first = false {
+		switch pick(d.Name, "role", "obj") {
+		case "role":
+			d.String(&l.Role)
+		case "obj":
+			readHash(d, &l.Obj)
+		default:
+			d.Skip()
+		}
+	}
+}
+
+func readTablePtr(d *minijson.Decoder, p **Table) {
+	if openPtr(d, p, "bdf.Table") {
+		readTable(d, *p)
+	}
 }
 
 func readTable(d *minijson.Decoder, t *Table) {
-	d.Object("bdf.Table", func(name string) error {
-		switch pick(name, "id", "title", "part", "rows", "columns", "view", "page") {
+	if !d.Open('{', "bdf.Table") {
+		return
+	}
+	for first := true; d.Next('{', first); first = false {
+		switch pick(d.Name, "id", "title", "part", "rows", "columns", "view", "page") {
 		case "id":
 			d.String(&t.ID)
 		case "title":
@@ -783,19 +875,7 @@ func readTable(d *minijson.Decoder, t *Table) {
 		case "rows":
 			d.Int(&t.Rows, 64, "int64")
 		case "columns":
-			readSlice(d, &t.Columns, "[]bdf.TableColumn", func(c *TableColumn) {
-				d.Object("bdf.TableColumn", func(name string) error {
-					switch pick(name, "name", "type") {
-					case "name":
-						d.String(&c.Name)
-					case "type":
-						d.String(&c.Type)
-					default:
-						d.Skip()
-					}
-					return d.Err()
-				})
-			})
+			readSlice(d, &t.Columns, "[]bdf.TableColumn", readColumn)
 		case "view":
 			d.String(&t.View)
 		case "page":
@@ -803,13 +883,31 @@ func readTable(d *minijson.Decoder, t *Table) {
 		default:
 			d.Skip()
 		}
-		return d.Err()
-	})
+	}
+}
+
+func readColumn(d *minijson.Decoder, c *TableColumn) {
+	if !d.Open('{', "bdf.TableColumn") {
+		return
+	}
+	for first := true; d.Next('{', first); first = false {
+		switch pick(d.Name, "name", "type") {
+		case "name":
+			d.String(&c.Name)
+		case "type":
+			d.String(&c.Type)
+		default:
+			d.Skip()
+		}
+	}
 }
 
 func readPart(d *minijson.Decoder, e *PartEntry) {
-	d.Object("bdf.PartEntry", func(name string) error {
-		switch pick(name, "h", "t", "enc", "len", "size", "off", "sealed") {
+	if !d.Open('{', "bdf.PartEntry") {
+		return
+	}
+	for first := true; d.Next('{', first); first = false {
+		switch pick(d.Name, "h", "t", "enc", "len", "size", "off", "sealed") {
 		case "h":
 			readHash(d, &e.H)
 		case "t":
@@ -827,6 +925,5 @@ func readPart(d *minijson.Decoder, e *PartEntry) {
 		default:
 			d.Skip()
 		}
-		return d.Err()
-	})
+	}
 }

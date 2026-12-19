@@ -15,6 +15,9 @@ const MaxDepth = 10000
 // A Decoder reads one JSON value from bytes. Its methods read the next
 // value, or report what it is; the first error sticks.
 type Decoder struct {
+	// Name is the name of the member Next went to.
+	Name string
+
 	b     []byte
 	i     int
 	depth int
@@ -30,7 +33,9 @@ type SyntaxError struct {
 	Offset int
 }
 
-func (e *SyntaxError) Error() string { return "json: " + e.Msg + " at offset " + strconv.Itoa(e.Offset) }
+func (e *SyntaxError) Error() string {
+	return "json: " + e.Msg + " at offset " + strconv.Itoa(e.Offset)
+}
 
 // TypeError is a JSON value of a kind the destination does not take.
 type TypeError struct {
@@ -141,6 +146,78 @@ func (d *Decoder) End() error {
 		return d.syntax("invalid character after top-level value")
 	}
 	return nil
+}
+
+// Open reads the start of an object (kind '{') or an array ('['), for a
+// loop of Next. It is false for null, which it reads, and for a value of
+// another kind, a TypeError for typ.
+//
+//	if d.Open('{', "T") {
+//		for first := true; d.Next('{', first); first = false {
+//			switch d.Name { … } // read or Skip the value
+//		}
+//	}
+func (d *Decoder) Open(kind byte, typ string) bool {
+	switch d.Peek() {
+	case 'n':
+		d.Null()
+		return false
+	case kind:
+	default:
+		d.Mismatch(typ)
+		return false
+	}
+	if d.depth++; d.depth > MaxDepth {
+		d.syntax("exceeded max depth")
+		return false
+	}
+	d.i++
+	return true
+}
+
+// Next goes to the first (first) or the next member or element of what
+// Open opened: for an object, it reads the name into Name and the colon.
+// It is false, having read the end, when there is none, and after an
+// error.
+func (d *Decoder) Next(kind byte, first bool) bool {
+	close := byte(']')
+	if kind == '{' {
+		close = '}'
+	}
+	switch c := d.Peek(); {
+	case c == close:
+		d.i++
+		d.depth--
+		return false
+	case d.err != nil:
+		return false
+	case !first && c != ',':
+		d.syntax("expected comma after object member or array element")
+		return false
+	case !first:
+		d.i++
+	}
+	if kind == '{' {
+		if d.Peek() != '"' {
+			d.syntax("expected the name of a member")
+			return false
+		}
+		name, err := d.str()
+		if err != nil {
+			return false
+		}
+		if d.Peek() != ':' {
+			d.syntax("expected colon after object key")
+			return false
+		}
+		d.i++
+		d.Name = name
+	}
+	if d.Peek() == 0 {
+		d.syntax("unexpected end of JSON input")
+		return false
+	}
+	return true
 }
 
 // Object reads an object, calling member with each name, which reads (or
