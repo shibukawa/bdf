@@ -29,8 +29,8 @@ import (
 	"github.com/shibukawa/bdf/converter/internal/cad"
 	"github.com/shibukawa/bdf/converter/internal/canvas"
 	"github.com/shibukawa/bdf/converter/internal/fontset"
+	"github.com/shibukawa/bdf/internal/codepage"
 	"github.com/shibukawa/bdf/internal/fontdb"
-	"golang.org/x/text/encoding/japanese"
 )
 
 // Options controls the conversion.
@@ -116,17 +116,11 @@ func decode(b []byte) string {
 	if ascii {
 		return string(b)
 	}
-	s, err := japanese.ShiftJIS.NewDecoder().Bytes(b)
-	if err == nil && !bytes.ContainsRune(s, utf8.RuneError) {
-		return string(s)
+	s := codepage.ShiftJIS.Decode(b)
+	if !strings.ContainsRune(s, utf8.RuneError) || !utf8.Valid(b) {
+		return s
 	}
-	if utf8.Valid(b) {
-		return string(b)
-	}
-	if err == nil {
-		return string(s)
-	}
-	return strings.ToValidUTF8(string(b), "�")
+	return string(b)
 }
 
 // unzip returns the P21 (or SFC) file of a .p2z archive, or its only file.

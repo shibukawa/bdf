@@ -16,7 +16,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-shiori/dom"
+	"github.com/shibukawa/bdf/internal/dom"
 	"github.com/shibukawa/bdf/internal/readability/internal/re2go"
 	"github.com/shibukawa/bdf/internal/readability/internal/slog"
 	"golang.org/x/net/html"

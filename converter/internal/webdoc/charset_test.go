@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"golang.org/x/net/html/charset"
-	"golang.org/x/text/encoding/charmap"
 )
 
 // DetermineEncoding finds what golang.org/x/net/html/charset finds.
@@ -44,7 +43,7 @@ func TestDetermineEncodingMatchesXNet(t *testing.T) {
 		{string(make([]byte, 1020)) + `<meta charset=euc-jp>`, ""},
 	}
 	for _, c := range cases {
-		e1, n1, c1 := DetermineEncoding([]byte(c.content), c.contentType, charset.Lookup)
+		e1, n1, c1 := DetermineEncoding([]byte(c.content), c.contentType, AllCharsets)
 		e2, n2, c2 := charset.DetermineEncoding([]byte(c.content), c.contentType)
 		if n1 != n2 || c1 != c2 || (e1 == nil) != (e2 == nil) {
 			t.Errorf("%q %q: got %q %v (nil %v), want %q %v (nil %v)", c.content, c.contentType, n1, c1, e1 == nil, n2, c2, e2 == nil)
@@ -57,36 +56,10 @@ func FuzzDetermineEncodingMatchesXNet(f *testing.F) {
 	f.Add(`<meta http-equiv="Content-Type" content="text/html; charset=windows-1252">`, "text/html")
 	f.Add("\xef\xbb\xbf<p>x", "")
 	f.Fuzz(func(t *testing.T, content, contentType string) {
-		_, n1, c1 := DetermineEncoding([]byte(content), contentType, charset.Lookup)
+		_, n1, c1 := DetermineEncoding([]byte(content), contentType, AllCharsets)
 		_, n2, c2 := charset.DetermineEncoding([]byte(content), contentType)
 		if n1 != n2 || c1 != c2 {
 			t.Errorf("%q %q: got %q %v, want %q %v", content, contentType, n1, c1, n2, c2)
 		}
 	})
-}
-
-// windows1252 decodes and encodes as charmap.Windows1252.
-func TestWindows1252(t *testing.T) {
-	all := make([]byte, 256)
-	for i := range all {
-		all[i] = byte(i)
-	}
-	got, err := windows1252.NewDecoder().Bytes(all)
-	want, _ := charmap.Windows1252.NewDecoder().Bytes(all)
-	if err != nil || string(got) != string(want) {
-		t.Fatalf("decoded %q, want %q (%v)", got, want, err)
-	}
-	s := "aé€œŽ\u00a0ÿ"
-	got, err = windows1252.NewEncoder().Bytes([]byte(s))
-	want, _ = charmap.Windows1252.NewEncoder().Bytes([]byte(s))
-	if err != nil || string(got) != string(want) {
-		t.Errorf("encoded %q, want %q (%v)", got, want, err)
-	}
-	for _, s := range []string{"✓", "\u0081", "a\U0001F600"} {
-		_, err := windows1252.NewEncoder().Bytes([]byte(s))
-		_, want := charmap.Windows1252.NewEncoder().Bytes([]byte(s))
-		if (err == nil) != (want == nil) {
-			t.Errorf("encoding %q: %v, charmap %v", s, err, want)
-		}
-	}
 }

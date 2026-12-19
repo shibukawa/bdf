@@ -8,6 +8,8 @@ go-readability is Copyright Radhi Fadlillah and its contributors, under the MIT 
 
 - `0001-no-slog`: the parser logs through `internal/slog`, which has the part of the API of `log/slog` that go-readability uses and logs nothing, instead of `log/slog`. bdf never sets `Parser.Logger`, whose default discarded every record, and `log/slog` was some 45 KB of the programs of the HTML converter.
 
+- `0002-internal-dom`: go-readability works with the copy of go-shiori/dom (`internal/dom`), which leaves out its `Parse`: importing go-shiori/dom linked every legacy encoding of `golang.org/x/text` through `golang.org/x/net/html/charset` (see `internal/dom/README.md`). `Parser.Parse` reads its input as UTF-8 (`dom.FastParse`); bdf gives go-readability the trees it parses (`FromDocument`).
+
 ## Updating
 
 ```sh

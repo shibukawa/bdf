@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates converter/internal/cjkcmap/cmaps.bin.gz from Adobe's CMap resources.
+"""Generates internal/cjkcmap/cmaps.bin.gz from Adobe's CMap resources.
 
 The input is a directory of the predefined CJK CMaps of Adobe's
 cmap-resources (https://github.com/adobe-type-tools/cmap-resources, BSD
@@ -25,7 +25,7 @@ import re
 import sys
 
 src = sys.argv[1]
-out = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "converter/internal/cjkcmap/cmaps.bin.gz")
+out = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "internal/cjkcmap/cmaps.bin.gz")
 
 COLLECTIONS = ["Adobe-Japan1", "Adobe-Japan2", "Adobe-GB1", "Adobe-CNS1", "Adobe-Korea1"]
 

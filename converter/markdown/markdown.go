@@ -23,13 +23,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/shibukawa/bdf/converter/html"
+	"github.com/shibukawa/bdf/internal/codepage"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 	gmhtml "github.com/yuin/goldmark/renderer/html"
-	"golang.org/x/text/encoding/charmap"
-	"golang.org/x/text/encoding/japanese"
 )
 
 // Options are those of HTML documents; Extract is not used (the whole
@@ -120,13 +119,12 @@ func toUTF8(b []byte) []byte {
 	if utf8.Valid(b) {
 		return b
 	}
-	for _, dec := range []func([]byte) ([]byte, error){japanese.ShiftJIS.NewDecoder().Bytes, japanese.EUCJP.NewDecoder().Bytes} {
-		if d, err := dec(b); err == nil && !bytes.ContainsRune(d, utf8.RuneError) {
-			return d
+	for _, e := range []*codepage.Encoding{codepage.ShiftJIS, codepage.EUCJP} {
+		if d := e.Decode(b); !strings.ContainsRune(d, utf8.RuneError) {
+			return []byte(d)
 		}
 	}
-	d, _ := charmap.Windows1252.NewDecoder().Bytes(b)
-	return d
+	return []byte(codepage.Windows1252.Decode(b))
 }
 
 // githubIDs gives headings the ids GitHub does: the text in lower case,

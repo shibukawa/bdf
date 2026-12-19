@@ -8,7 +8,7 @@ import (
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/cad"
 	"github.com/shibukawa/bdf/converter/internal/canvas"
-	"golang.org/x/text/encoding/japanese"
+	"github.com/shibukawa/bdf/internal/codepage"
 	"golang.org/x/text/width"
 )
 
@@ -113,19 +113,14 @@ type textBox struct {
 	onBaseline    bool // x, y is on the baseline, not at an anchor (P21 files not written for SXF)
 }
 
-var sjisEnc = japanese.ShiftJIS.NewEncoder()
-
 // units returns the share of a character in the width of a text: 2 for
 // the full-width characters (two bytes in Shift_JIS), 1 for the others.
 func units(c rune) float64 {
 	if c < 0x80 {
 		return 1
 	}
-	if b, err := sjisEnc.String(string(c)); err == nil {
-		if len(b) == 2 {
-			return 2
-		}
-		return 1
+	if n := codepage.ShiftJISBytes(c); n > 0 {
+		return float64(n)
 	}
 	if k := width.LookupRune(c).Kind(); k == width.EastAsianWide || k == width.EastAsianFullwidth {
 		return 2

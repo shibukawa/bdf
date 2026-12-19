@@ -6,7 +6,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/shibukawa/bdf/converter/internal/cjkcmap"
+	"github.com/shibukawa/bdf/internal/cjkcmap"
 )
 
 // A table is one of the decoding tables of golang.org/x/text (the WHATWG

@@ -1,6 +1,7 @@
 // Command copy-module writes the copies of other modules that bdf builds
 // with, from their releases: pdfcpu (internal/pdfcpu), go-readability
-// (internal/readability) and go-brrr (internal/brrr).
+// (internal/readability) with go-shiori/dom (internal/dom), and go-brrr
+// (internal/brrr).
 //
 //	go run ./tools/copy-module -name pdfcpu [-version v0.16.3]
 //
@@ -125,6 +126,18 @@ var modules = map[string]module{
 		target:   "github.com/shibukawa/bdf/internal/readability",
 		license:  []string{"LICENSE"},
 		packages: []string{".", "internal/re2go", "render"},
+	},
+	// go-shiori/dom, the DOM functions go-readability works with, without
+	// its parser.go: Parse guesses the encoding of a page with chardet and
+	// x/net/html/charset, whose index (initialized when the package is)
+	// links every legacy encoding. bdf parses pages itself (webdoc) and
+	// gives go-readability the tree. The overlay has FastParse.
+	"dom": {
+		path:     "github.com/go-shiori/dom",
+		target:   "github.com/shibukawa/bdf/internal/dom",
+		license:  []string{"LICENSE"},
+		packages: []string{"."},
+		excluded: []string{"parser.go"},
 	},
 	// go-brrr, the Brotli of WOFF2 and of Parquet: the package and the two
 	// it imports, with the assembly of the encoder. The patch builds the
