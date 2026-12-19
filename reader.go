@@ -3,7 +3,6 @@ package bdf
 import (
 	"bytes"
 	"crypto/cipher"
-	"crypto/ecdh"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -264,15 +263,17 @@ func (r *Reader) Unlock(password string) error {
 	return r.unlockWith(enc, key)
 }
 
-// UnlockECDH opens an encrypted document with the private key it was sealed
-// for (an ecdh key slot), as Unlock does with a password. It returns
-// ErrWrongKey when no key slot opens with the key.
-func (r *Reader) UnlockECDH(priv *ecdh.PrivateKey) error {
+// UnlockKEK opens an encrypted document with a key slot of a kind made
+// outside this package (NewKEKLock), as Unlock does with a password: kek is
+// called with each slot in turn and returns its key-encryption key, or nil
+// to pass it over; an error stops the search. It returns ErrWrongKey when no
+// slot opens. ecdhlock.Unlock opens ecdh slots with it.
+func (r *Reader) UnlockKEK(kek func(s *KeySlot) ([]byte, error)) error {
 	enc := r.stored.Encryption
 	if enc == nil {
 		return errors.New("bdf: the document is not encrypted")
 	}
-	key, err := unlockKeyECDH(enc, priv)
+	key, err := unlockKeyKEK(enc, kek)
 	if err != nil {
 		return err
 	}

@@ -2,7 +2,6 @@ package bdf
 
 import (
 	"bytes"
-	"crypto/ecdh"
 	"crypto/rand"
 	"errors"
 	"testing"
@@ -40,11 +39,11 @@ func segmentSample(t *testing.T) (*Reader, Hash) {
 
 func TestSegmentSealedForKey(t *testing.T) {
 	r, shared := segmentSample(t)
-	priv, err := ecdh.P256().GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lock, err := NewECDHLock(priv.PublicKey())
+	// a slot of a kind made outside the package, as ecdhlock makes its own
+	kek, other := make([]byte, 32), make([]byte, 32)
+	rand.Read(kek)
+	rand.Read(other)
+	lock, err := NewKEKLock(KeySlot{Type: "test"}, kek)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,14 +62,21 @@ func TestSegmentSealedForKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, _ := ecdh.P256().GenerateKey(rand.Reader)
-	if err := seg.UnlockECDH(other); !errors.Is(err, ErrWrongKey) {
+	with := func(k []byte) func(*KeySlot) ([]byte, error) {
+		return func(s *KeySlot) ([]byte, error) {
+			if s.Type != "test" {
+				return nil, nil
+			}
+			return k, nil
+		}
+	}
+	if err := seg.UnlockKEK(with(other)); !errors.Is(err, ErrWrongKey) {
 		t.Fatalf("another key: %v", err)
 	}
 	if err := seg.Unlock("password"); !errors.Is(err, ErrWrongPassword) {
 		t.Fatalf("a password: %v", err)
 	}
-	if err := seg.UnlockECDH(priv); err != nil {
+	if err := seg.UnlockKEK(with(kek)); err != nil {
 		t.Fatal(err)
 	}
 	m := seg.Manifest

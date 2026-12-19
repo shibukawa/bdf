@@ -12,6 +12,7 @@ import (
 
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter"
+	"github.com/shibukawa/bdf/ecdhlock"
 )
 
 // segmentCmd writes a segment of a document (docs/spec.md §3.6), as package
@@ -64,7 +65,7 @@ func segmentCmd(args []string) {
 	if *keyFile != "" {
 		key, err := readPublicKey(*keyFile)
 		check(err)
-		o.Lock, err = bdf.NewECDHLock(key)
+		o.Lock, err = ecdhlock.New(key)
 		check(err)
 	}
 	f, err := os.Create(fs.Arg(1))
