@@ -8,8 +8,7 @@ import (
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/cad"
 	"github.com/shibukawa/bdf/converter/internal/canvas"
-	"golang.org/x/text/encoding/charmap"
-	"golang.org/x/text/encoding/japanese"
+	"github.com/shibukawa/bdf/internal/codepage"
 )
 
 // Labels are drawn as text in the fonts of the document. A plotter draws
@@ -502,17 +501,11 @@ func japaneseSet(s int) bool { return s%32 == 11 || s == 1611 || s == 1643 }
 
 func isSJISLead(b byte) bool { return b >= 0x81 && b <= 0x9f || b >= 0xe0 && b <= 0xfc }
 
-var sjisDecoder = japanese.ShiftJIS.NewDecoder()
-
 func decodeSJIS(b1, b2 byte) (rune, bool) {
 	if b2 < 0x40 || b2 == 0x7f || b2 > 0xfc {
 		return 0, false
 	}
-	s, err := sjisDecoder.Bytes([]byte{b1, b2})
-	if err != nil {
-		return 0, false
-	}
-	r, _ := utf8.DecodeRune(s)
+	r, _ := utf8.DecodeRuneInString(codepage.ShiftJIS.Decode([]byte{b1, b2}))
 	if r == utf8.RuneError {
 		return 0, false
 	}
@@ -545,16 +538,11 @@ func looksShiftJIS(text []byte) bool {
 	return common > 0
 }
 
-var eucDecoder = japanese.EUCJP.NewDecoder()
-
 // decodeJIS decodes a character of JIS X 0208 (row and cell).
 func decodeJIS(b1, b2 byte) rune {
 	if b1 >= 0x21 && b1 <= 0x7e && b2 >= 0x21 && b2 <= 0x7e {
-		s, err := eucDecoder.Bytes([]byte{b1 | 0x80, b2 | 0x80})
-		if err == nil {
-			if r, _ := utf8.DecodeRune(s); r != utf8.RuneError {
-				return r
-			}
+		if r, _ := utf8.DecodeRuneInString(codepage.EUCJP.Decode([]byte{b1 | 0x80, b2 | 0x80})); r != utf8.RuneError {
+			return r
 		}
 	}
 	return ' '
@@ -569,11 +557,11 @@ func decodeByte(b byte, set int) rune {
 	case 14: // 0N ISO 8859-1
 		return rune(b)
 	case 341: // 10U PC-8
-		return charmap.CodePage437.DecodeByte(b)
+		return cp437.DecodeByte(b)
 	case 405: // 12U PC-850
-		return charmap.CodePage850.DecodeByte(b)
+		return cp850.DecodeByte(b)
 	case 629, 309: // 19U Windows Latin 1, 9U
-		return charmap.Windows1252.DecodeByte(b)
+		return codepage.Windows1252.DecodeByte(b)
 	}
 	if japaneseSet(set) && b >= 0xa1 && b <= 0xdf {
 		return rune(0xff61 + int(b) - 0xa1)
@@ -912,3 +900,5 @@ func (g *gl) drawSymbol() {
 	gl := glyph{r: chars[0].r, at: g.pos, adv: adv, m: m, lm: lm}
 	g.drawRuns([]glyph{gl}, cad.Point{X: -w / 2, Y: -m.capH / 2}, g.penColorOf(g.pens.current()), cad.BreakBox)
 }
+
+var cp437, cp850 = codepage.SBCS("cp437"), codepage.SBCS("cp850")

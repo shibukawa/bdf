@@ -17,9 +17,7 @@ import (
 	"github.com/shibukawa/bdf/converter/internal/ziputil"
 	"github.com/shibukawa/bdf/internal/xmltree"
 
-	"golang.org/x/text/encoding/charmap"
-	"golang.org/x/text/encoding/htmlindex"
-	"golang.org/x/text/encoding/unicode"
+	"github.com/shibukawa/bdf/internal/codepage"
 )
 
 // maxInput caps the size of the score read: an uncompressed file, or the
@@ -292,19 +290,15 @@ func readMXL(r io.ReaderAt, size int64) ([]byte, error) {
 func toUTF8(b []byte) ([]byte, string) {
 	var note string
 	if le, ok := utf16Order(b); ok {
-		order := unicode.BigEndian
+		e := codepage.UTF16BE
 		if le {
-			order = unicode.LittleEndian
+			e = codepage.UTF16LE
 		}
-		if d, err := unicode.UTF16(order, unicode.IgnoreBOM).NewDecoder().Bytes(b[:len(b)&^1]); err == nil {
-			b = d
-		}
+		b = []byte(e.Decode(b[:len(b)&^1]))
 	}
 	b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
 	if enc := xmltree.DeclaredEncoding(b); (enc == "" || isUnicodeLabel(enc)) && !utf8.Valid(b) {
-		if d, err := charmap.Windows1252.NewDecoder().Bytes(b); err == nil {
-			b, note = d, "the text is not UTF-8; it is read as Windows-1252"
-		}
+		b, note = []byte(codepage.Windows1252.Decode(b)), "the text is not UTF-8; it is read as Windows-1252"
 	}
 	for i, c := range b {
 		if c < 0x20 && c != '\t' && c != '\n' && c != '\r' {
@@ -335,12 +329,12 @@ func newXMLReader(data []byte) *xmlro.Reader {
 		}
 		switch strings.ToLower(label) {
 		case "iso-8859-1", "iso8859-1", "latin1", "latin-1", "l1", "iso_8859-1":
-			return charmap.ISO8859_1.NewDecoder().Reader(in), nil
+			return decodeReader(codepage.SBCS("iso-8859-1"), in)
 		case "us-ascii", "ascii":
 			return in, nil
 		}
-		if e, err := htmlindex.Get(label); err == nil {
-			return e.NewDecoder().Reader(in), nil
+		if e, ok := codepage.Lookup(label); ok {
+			return decodeReader(e, in)
 		}
 		return in, nil
 	}})
@@ -470,4 +464,13 @@ func (n *node) trim() string {
 // yes reports whether an attribute is "yes".
 func (n *node) yes(name string) bool {
 	return n.attr(name) == "yes"
+}
+
+// decodeReader reads a document in an encoding into UTF-8.
+func decodeReader(e *codepage.Encoding, in io.Reader) (io.Reader, error) {
+	b, err := io.ReadAll(in)
+	if err != nil {
+		return nil, err
+	}
+	return strings.NewReader(e.Decode(b)), nil
 }

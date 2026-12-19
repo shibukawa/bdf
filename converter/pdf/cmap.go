@@ -3,7 +3,7 @@ package pdf
 import (
 	"sort"
 
-	"github.com/shibukawa/bdf/converter/internal/cjkcmap"
+	"github.com/shibukawa/bdf/internal/cjkcmap"
 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 )
 

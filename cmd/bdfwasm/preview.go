@@ -4,11 +4,11 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"syscall/js"
 
+	"github.com/shibukawa/bdf/internal/minijson"
 	"github.com/shibukawa/bdf/raster/imagebdf"
 	"github.com/shibukawa/bdf/thumbnail"
 )
@@ -95,14 +95,9 @@ func textCall(_ js.Value, args []js.Value) any {
 		if err != nil {
 			return nil, err
 		}
-		// as bdf text writes it
-		var b bytes.Buffer
-		enc := json.NewEncoder(&b)
-		enc.SetEscapeHTML(false)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(st); err != nil {
-			return nil, err
-		}
-		return map[string]any{"json": b.String()}, nil
+		// as bdf text writes it (a json.Encoder without HTML escapes,
+		// indented by two spaces)
+		b := minijson.Indent(st.AppendJSON(nil, false), "", "  ")
+		return map[string]any{"json": string(b) + "\n"}, nil
 	})
 }

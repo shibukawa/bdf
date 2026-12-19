@@ -7,9 +7,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"golang.org/x/text/encoding"
-	"golang.org/x/text/encoding/charmap"
-	"golang.org/x/text/encoding/japanese"
+	"github.com/shibukawa/bdf/internal/codepage"
 )
 
 // legacy decodes the strings a format stores without saying how they are
@@ -18,7 +16,7 @@ import (
 // strings of a file are read together: as UTF-8 when all of them are valid
 // UTF-8, else as Shift_JIS when all of them are, else as Windows-1252.
 type legacy struct {
-	enc encoding.Encoding // nil: UTF-8
+	enc *codepage.Encoding // nil: UTF-8
 }
 
 // guessLegacy picks the encoding of a file's legacy strings.
@@ -42,9 +40,9 @@ func guessLegacy(samples [][]byte) legacy {
 	case utf:
 		return legacy{}
 	case sjis:
-		return legacy{japanese.ShiftJIS}
+		return legacy{codepage.ShiftJIS}
 	}
-	return legacy{charmap.Windows1252}
+	return legacy{codepage.Windows1252}
 }
 
 // decode decodes a string, up to its first NUL.
@@ -58,20 +56,13 @@ func (l legacy) decode(b []byte) string {
 	case l.enc == nil:
 		return string(bytes.ToValidUTF8(b, []byte("�")))
 	}
-	out, err := l.enc.NewDecoder().Bytes(b)
-	if err != nil {
-		return string(bytes.ToValidUTF8(b, []byte("�")))
-	}
-	return string(out)
+	return l.enc.Decode(b)
 }
 
 // decodeSJIS decodes Shift_JIS, failing on bytes that are not.
 func decodeSJIS(b []byte) (string, bool) {
-	out, err := japanese.ShiftJIS.NewDecoder().Bytes(b)
-	if err != nil {
-		return "", false
-	}
-	for _, r := range string(out) {
+	out := codepage.ShiftJIS.Decode(b)
+	for _, r := range out {
 		if r == utf8.RuneError || r >= 0x80 && r < 0xA0 {
 			return "", false
 		}

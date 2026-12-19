@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/shibukawa/bdf"
-	"github.com/shibukawa/bdf/converter/internal/cjkcmap"
+	"github.com/shibukawa/bdf/internal/cjkcmap"
 )
 
 // Vertical writing (WMode 1): glyphs go down the text space y axis, each

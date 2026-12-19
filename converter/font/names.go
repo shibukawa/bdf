@@ -5,14 +5,8 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"golang.org/x/text/encoding"
-	"golang.org/x/text/encoding/charmap"
-	"golang.org/x/text/encoding/japanese"
-	"golang.org/x/text/encoding/korean"
-	"golang.org/x/text/encoding/simplifiedchinese"
-	"golang.org/x/text/encoding/traditionalchinese"
-
 	"github.com/shibukawa/bdf/internal/cff"
+	"github.com/shibukawa/bdf/internal/codepage"
 	"github.com/shibukawa/bdf/internal/sfnt"
 )
 
@@ -90,26 +84,22 @@ func parseNames(b []byte) (names []nameRec, cut bool) {
 			r.lang = langTag(lid, langTags, windowsLangs)
 			r.en = lid&0x3FF == 0x09
 		case 1:
-			var enc encoding.Encoding
+			var enc *codepage.Encoding
 			switch eid {
 			case 0:
-				enc = charmap.Macintosh
+				enc = codepage.SBCS("macintosh")
 			case 1:
-				enc = japanese.ShiftJIS
+				enc = codepage.ShiftJIS
 			case 2:
-				enc = traditionalchinese.Big5
+				enc = codepage.Big5
 			case 3:
-				enc = korean.EUCKR
+				enc = codepage.EUCKR
 			case 25:
-				enc = simplifiedchinese.GBK
+				enc = codepage.GBK
 			default:
 				continue
 			}
-			t, err := enc.NewDecoder().Bytes(raw)
-			if err != nil {
-				continue
-			}
-			r.text, r.rank = string(t), 1
+			r.text, r.rank = enc.Decode(raw), 1
 			r.lang = langTag(lid, langTags, macLangs)
 			r.en = lid == 0
 		default:
@@ -148,24 +138,20 @@ func legacy(raw []byte, eid uint16) string {
 		}
 		bs = append(bs, raw[k+1])
 	}
-	var enc encoding.Encoding
+	var enc *codepage.Encoding
 	switch eid {
 	case 2:
-		enc = japanese.ShiftJIS
+		enc = codepage.ShiftJIS
 	case 3:
-		enc = simplifiedchinese.GBK
+		enc = codepage.GBK
 	case 4:
-		enc = traditionalchinese.Big5
+		enc = codepage.Big5
 	case 5:
-		enc = korean.EUCKR
+		enc = codepage.EUCKR
 	default:
 		return ""
 	}
-	t, err := enc.NewDecoder().Bytes(bs)
-	if err != nil {
-		return ""
-	}
-	return string(t)
+	return enc.Decode(bs)
 }
 
 // langTag names the language of a record.

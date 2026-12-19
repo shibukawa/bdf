@@ -164,6 +164,7 @@ res, err := s.Finish() // Convert と同じ完成した文書
 | `ExtractText(o, resolve) ([]TextRun, error)` | Object（と子 Object）のテキストを取り出す。`USE` の入れ子は `MaxUseDepth`（64）段、描き直す Object から読む命令は `MaxReusedInstructions`（2^27）まで（超えると `*FormatError`）。表にない Object やフォントの番号は無視する |
 | `DecodeTextIndex` / `EncodeTextIndex` / `PlainText` | テキスト索引の読み書きと、索引からの平文 |
 | `(*Document).SearchText() (*SearchText, error)` | 検索エンジンに入れるテキスト。`Meta`（Dublin Core と入力形式）と、View ごとの `Pages`（`Page` は 1 始まりのページ番号、シートは 0 で丸ごと、`Text` は平文）。テキスト索引の Part があればそれを、なければ Object から取り出す。テキストのないページは除き、flow View のある文書の scroll View（同じ本文の別レイアウト）も除く。JSON にできる |
+| `(*SearchText).AppendJSON(b, escapeHTML)` / `(*Page).AppendJSON(b)` / `(*View).AppendJSON(b)` | `json.Marshal` と同じ JSON を `b` に足す（`encoding/json` をリンクしない）。`escapeHTML` が false なら `SetEscapeHTML(false)` の `json.Encoder` と同じ。Page と View は JSON にできない数（NaN、±Inf）でエラー |
 | `DecodePathCollection` / `EncodePathCollection` | パス集合の Part |
 | `SharePrefixes(objs, minBytes)` | 複数の Object に共通する先頭部分を共有 Object に切り出す |
 | `NewReplay(part, dst)`、`(*Replay).Emit(in)` | 読んだ Object（`*ObjectPart`）の命令を、組み立て中の Object に写す。命令が参照するパス・Paint・フォント・画像・Object は、最初に使われたときに写し先へ足す。Object の一部だけを描き直す書き手のためのもの（PDF の書き出しが、グループの影を作るのに使う）。Part にない番号を参照する命令はエラー |

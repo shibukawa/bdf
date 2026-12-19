@@ -1,10 +1,10 @@
 // Modified for bdf: logs through internal/slog, which logs nothing, instead of
-// log/slog (see internal/readability/README.md).
+// log/slog, and reads JSON-LD with internal/minijson, not encoding/json (see
+// internal/readability/README.md).
 
 package readability
 
 import (
-	"encoding/json"
 	"fmt"
 	shtml "html"
 	"io"
@@ -16,7 +16,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-shiori/dom"
+	"github.com/shibukawa/bdf/internal/dom"
+	"github.com/shibukawa/bdf/internal/minijson"
 	"github.com/shibukawa/bdf/internal/readability/internal/re2go"
 	"github.com/shibukawa/bdf/internal/readability/internal/slog"
 	"golang.org/x/net/html"
@@ -1300,7 +1301,11 @@ func (ps *Parser) getJSONLD() map[string]string {
 
 		// Decode JSON
 		var parsedContent any
-		err := json.Unmarshal([]byte(content), &parsedContent)
+		d := minijson.NewDecoder([]byte(content))
+		err := d.Any(&parsedContent)
+		if err == nil {
+			err = d.End()
+		}
 		if err != nil {
 			ps.Logger.Warn("error decoding JSON-LD", slog.Any("err", err))
 			return

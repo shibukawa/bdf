@@ -1,7 +1,6 @@
 package cgm
 
 import (
-	"bytes"
 	"math"
 	"slices"
 	"strings"
@@ -11,11 +10,7 @@ import (
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/cad"
 	"github.com/shibukawa/bdf/converter/internal/canvas"
-	"golang.org/x/text/encoding"
-	"golang.org/x/text/encoding/charmap"
-	"golang.org/x/text/encoding/japanese"
-	"golang.org/x/text/encoding/korean"
-	"golang.org/x/text/encoding/simplifiedchinese"
+	"github.com/shibukawa/bdf/internal/codepage"
 )
 
 // Character set types of CHARACTER SET LIST.
@@ -73,11 +68,13 @@ func (c charset) plain() bool {
 	return c.typ == set94 && (f == "B" || f == "@") || c.typ == set96 && f == "A"
 }
 
-var latin96 = map[string]*charmap.Charmap{
-	"A": charmap.ISO8859_1, "B": charmap.ISO8859_2, "C": charmap.ISO8859_3, "D": charmap.ISO8859_4,
-	"L": charmap.ISO8859_5, "G": charmap.ISO8859_6, "F": charmap.ISO8859_7, "H": charmap.ISO8859_8,
-	"M": charmap.ISO8859_9, "V": charmap.ISO8859_10, "b": charmap.ISO8859_15,
+var latin96 = map[string]*codepage.Encoding{
+	"A": latin1, "B": codepage.SBCS("iso-8859-2"), "C": codepage.SBCS("iso-8859-3"), "D": codepage.SBCS("iso-8859-4"),
+	"L": codepage.SBCS("iso-8859-5"), "G": codepage.SBCS("iso-8859-6"), "F": codepage.SBCS("iso-8859-7"), "H": codepage.SBCS("iso-8859-8"),
+	"M": codepage.SBCS("iso-8859-9"), "V": codepage.SBCS("iso-8859-10"), "b": codepage.SBCS("iso-8859-15"),
 }
+
+var latin1 = codepage.SBCS("iso-8859-1")
 
 // charsetAt returns the character set of an index of the list; the
 // default set 1 is ASCII (G0) and Latin-1 (G1).
@@ -116,9 +113,7 @@ func (in *interp) decodeText(b []byte) string {
 		return string(b)
 	}
 	if in.fallback != nil && g0.plain() && (g1.plain() || g1.typ == set94) {
-		if s, err := in.fallback.NewDecoder().Bytes(b); err == nil {
-			return strings.ToValidUTF8(string(s), "�")
-		}
+		return strings.ToValidUTF8(in.fallback.Decode(b), "�")
 	}
 	var out strings.Builder
 	shift := false
@@ -146,7 +141,7 @@ func (in *interp) decodeText(b []byte) string {
 			i += decodeIn(&out, set, c, b[i+1:], shift || set.typ == set96 || set.typ == set96Multi)
 		case c < 0xa0:
 			// C1 controls: writers mean Windows-1252
-			r, _ := utf8.DecodeRune(mustDecode(charmap.Windows1252, []byte{c}))
+			r := codepage.Windows1252.DecodeByte(c)
 			if r != 0 && r != utf8.RuneError {
 				out.WriteRune(r)
 			}
@@ -183,12 +178,12 @@ func decodeIn(out *strings.Builder, set charset, c byte, rest []byte, _ bool) in
 	case set96:
 		cm := latin96[f]
 		if cm == nil {
-			cm = charmap.ISO8859_1
+			cm = latin1
 		}
 		if c < 0x20 {
 			return 0
 		}
-		out.Write(mustDecode(cm, []byte{c | 0x80}))
+		out.WriteRune(cm.DecodeByte(c | 0x80))
 		return 0
 	}
 	// multibyte sets: two bytes of 7 bits
@@ -196,37 +191,29 @@ func decodeIn(out *strings.Builder, set charset, c byte, rest []byte, _ bool) in
 		return 0
 	}
 	d := rest[0] & 0x7f
-	var enc encoding.Encoding
+	var enc *codepage.Encoding
 	pair := []byte{c | 0x80, d | 0x80}
 	switch f {
 	case "@", "B", "Q", "O":
-		enc = japanese.EUCJP
+		enc = codepage.EUCJP
 	case "D":
-		enc = japanese.EUCJP
+		enc = codepage.EUCJP
 		pair = []byte{0x8f, c | 0x80, d | 0x80}
 	case "A":
-		enc = simplifiedchinese.GBK
+		enc = codepage.GBK
 	case "C":
-		enc = korean.EUCKR
+		enc = codepage.EUCKR
 	}
 	if enc == nil {
 		out.WriteRune('�')
 		return 1
 	}
-	s := mustDecode(enc, pair)
+	s := enc.Decode(pair)
 	if len(s) == 0 {
-		s = []byte("�")
+		s = "�"
 	}
-	out.Write(s)
+	out.WriteString(s)
 	return 1
-}
-
-func mustDecode(e encoding.Encoding, b []byte) []byte {
-	s, err := e.NewDecoder().Bytes(b)
-	if err != nil {
-		return []byte("�")
-	}
-	return s
 }
 
 // decodeUTF16 decodes big-endian UTF-16 (little-endian with its byte
@@ -259,16 +246,16 @@ func (in *interp) decodeName(b []byte) string {
 		return string(b)
 	}
 	if japaneseSJIS([][]byte{b}, 1) {
-		return string(mustDecode(japanese.ShiftJIS, b))
+		return codepage.ShiftJIS.Decode(b)
 	}
-	return string(mustDecode(charmap.ISO8859_1, b))
+	return latin1.Decode(b)
 }
 
 // guessEncoding decides how to read the non-ASCII bytes of strings that
 // the character sets do not say are multibyte: UTF-8 when all are valid
 // UTF-8, Shift_JIS when they read as Japanese text (kana or common kanji,
 // which Latin-1 letters do not make), nil for Latin-1.
-func guessEncoding(strs [][]byte) (encoding.Encoding, string) {
+func guessEncoding(strs [][]byte) (*codepage.Encoding, string) {
 	multi := false
 	valid := true
 	for _, s := range strs {
@@ -284,9 +271,9 @@ func guessEncoding(strs [][]byte) (encoding.Encoding, string) {
 	case !multi:
 		return nil, ""
 	case valid:
-		return encoding.Nop, "utf-8"
+		return codepage.UTF8, "utf-8" // all valid: as they are
 	case japaneseSJIS(strs, 2):
-		return japanese.ShiftJIS, "shift_jis"
+		return codepage.ShiftJIS, "shift_jis"
 	}
 	return nil, ""
 }
@@ -308,8 +295,7 @@ func japaneseSJIS(strs [][]byte, n int) bool {
 		if isASCII(s) {
 			continue
 		}
-		out, err := japanese.ShiftJIS.NewDecoder().Bytes(s)
-		if err != nil || bytes.ContainsRune(out, utf8.RuneError) {
+		if strings.ContainsRune(codepage.ShiftJIS.Decode(s), utf8.RuneError) {
 			return false
 		}
 		for i := 0; i < len(s); i++ {

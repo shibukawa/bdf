@@ -57,9 +57,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/shibukawa/bdf/converter/internal/music"
-	"golang.org/x/text/encoding/japanese"
-	xunicode "golang.org/x/text/encoding/unicode"
-	"golang.org/x/text/transform"
+	"github.com/shibukawa/bdf/internal/codepage"
 )
 
 // The dialects of MML (Options.Dialect).
@@ -178,14 +176,14 @@ func Parse(src []byte, o *Options) (*music.Performance, []string, error) {
 // UTF-8, with its line breaks made \n.
 func decode(b []byte) string {
 	switch {
-	case bytes.HasPrefix(b, []byte{0xEF, 0xBB, 0xBF}), bytes.HasPrefix(b, []byte{0xFF, 0xFE}), bytes.HasPrefix(b, []byte{0xFE, 0xFF}):
-		if d, _, err := transform.Bytes(xunicode.BOMOverride(xunicode.UTF8.NewDecoder()), b); err == nil {
-			b = d
-		}
+	case bytes.HasPrefix(b, []byte{0xEF, 0xBB, 0xBF}):
+		b = b[3:] // as it is: ToValidUTF8 below replaces what is not UTF-8
+	case bytes.HasPrefix(b, []byte{0xFF, 0xFE}):
+		b = []byte(codepage.UTF16LE.Decode(b[2:]))
+	case bytes.HasPrefix(b, []byte{0xFE, 0xFF}):
+		b = []byte(codepage.UTF16BE.Decode(b[2:]))
 	case !utf8.Valid(b):
-		if d, err := japanese.ShiftJIS.NewDecoder().Bytes(b); err == nil {
-			b = d
-		}
+		b = []byte(codepage.ShiftJIS.Decode(b))
 	}
 	s := strings.ToValidUTF8(string(b), "\uFFFD")
 	s = strings.ReplaceAll(s, "\r\n", "\n")

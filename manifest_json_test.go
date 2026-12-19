@@ -301,3 +301,44 @@ func TestManifestJSONRead(t *testing.T) {
 		}
 	}
 }
+
+// TestAppendJSON writes pages, views and search text as json.Marshal.
+func TestAppendJSON(t *testing.T) {
+	rng := rand.New(rand.NewPCG(15, 16))
+	for range 2000 {
+		m := randManifest(rng)
+		for _, v := range m.Views {
+			if v == nil {
+				continue
+			}
+			want, _ := json.Marshal(v)
+			if got, err := v.AppendJSON(nil); err != nil || !bytes.Equal(got, want) {
+				t.Fatalf("view %s, want %s", got, want)
+			}
+			for _, p := range v.Pages {
+				if p == nil {
+					continue
+				}
+				want, _ := json.Marshal(p)
+				if got, err := p.AppendJSON(nil); err != nil || !bytes.Equal(got, want) {
+					t.Fatalf("page %s, want %s", got, want)
+				}
+			}
+		}
+		st := &SearchText{Meta: m.Meta}
+		if rng.IntN(3) > 0 {
+			st.Views = []ViewText{{ID: "a<b", Kind: "fixed"}, {ID: "v", Kind: "sheet", Title: "t&", Pages: []PageText{{Page: 1, Text: "x>y "}, {Text: ""}}}}
+		}
+		want, _ := json.Marshal(st)
+		if got := st.AppendJSON(nil, true); !bytes.Equal(got, want) {
+			t.Fatalf("search text %s, want %s", got, want)
+		}
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		enc.Encode(st)
+		if got := string(st.AppendJSON(nil, false)) + "\n"; got != buf.String() {
+			t.Fatalf("search text %s, want %s", got, buf.String())
+		}
+	}
+}

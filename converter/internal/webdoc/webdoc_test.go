@@ -7,7 +7,6 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
-	"golang.org/x/net/html/charset"
 )
 
 func find(n *html.Node, tag string) *html.Node {
@@ -145,7 +144,7 @@ func TestFallback(t *testing.T) {
 func TestEncoding(t *testing.T) {
 	// 日本 in Shift_JIS
 	sjis := []byte("<?xml version=\"1.0\" encoding=\"Shift_JIS\"?><html><body><p>\x93\xfa\x96\x7b</p></body></html>")
-	doc, err := ParseXHTML(sjis, charset.Lookup)
+	doc, err := ParseXHTML(sjis, AllCharsets)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +167,7 @@ func TestEncoding(t *testing.T) {
 	}
 	// HTML: a meta element or the content type
 	html := []byte("<meta charset=\"shift_jis\"><p>\x93\xfa\x96\x7b</p>")
-	if doc, err := ParseHTML(html, "", charset.Lookup); err != nil || text(find(doc, "p")) != "日本" {
+	if doc, err := ParseHTML(html, "", AllCharsets); err != nil || text(find(doc, "p")) != "日本" {
 		t.Errorf("HTML in Shift_JIS: %v", err)
 	}
 	if _, err := ParseHTML(html, "", nil); !errors.As(err, &ce) || ce.Label != "shift_jis" {

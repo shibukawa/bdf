@@ -27,7 +27,7 @@ import (
 	xunicode "golang.org/x/text/encoding/unicode"
 	"golang.org/x/text/encoding/unicode/utf32"
 
-	"github.com/shibukawa/bdf/converter/internal/cjkcmap"
+	"github.com/shibukawa/bdf/internal/cjkcmap"
 )
 
 var update = flag.Bool("update", false, "write tables.go from the source of golang.org/x/text")
@@ -160,6 +160,40 @@ func TestLookup(t *testing.T) {
 	}
 	if _, ok := Lookup("x-unknown"); ok {
 		t.Error("x-unknown found")
+	}
+}
+
+// TestSBCS decodes every byte of the single-byte encodings as x/text.
+func TestSBCS(t *testing.T) {
+	for name, x := range sbcs {
+		e := SBCS(name)
+		if e == nil {
+			t.Fatalf("no %s", name)
+		}
+		for c := range 256 {
+			want := xdecode(t, x, []byte{byte(c)})
+			if got := e.Decode([]byte{byte(c)}); got != want || string(e.DecodeByte(byte(c))) != want {
+				t.Errorf("%s: %#x is %q (%q), want %q", name, c, got, e.DecodeByte(byte(c)), want)
+			}
+		}
+	}
+}
+
+// TestShiftJISBytes is the length x/text's encoder writes for every
+// character.
+func TestShiftJISBytes(t *testing.T) {
+	enc := japanese.ShiftJIS.NewEncoder()
+	for r := rune(0); r <= 0x10ffff; r++ {
+		if r >= 0xd800 && r <= 0xdfff {
+			continue
+		}
+		want := 0
+		if b, err := enc.Bytes([]byte(string(r))); err == nil {
+			want = len(b)
+		}
+		if got := ShiftJISBytes(r); got != want {
+			t.Fatalf("U+%04X: %d, want %d", r, got, want)
+		}
 	}
 }
 
@@ -309,6 +343,10 @@ var sbcs = map[string]encoding.Encoding{
 	"windows-1252": charmap.Windows1252, "windows-1253": charmap.Windows1253, "windows-1254": charmap.Windows1254,
 	"windows-1255": charmap.Windows1255, "windows-1256": charmap.Windows1256, "windows-1257": charmap.Windows1257,
 	"windows-1258": charmap.Windows1258, "x-user-defined": charmap.XUserDefined,
+	// not WHATWG's
+	"cp437": charmap.CodePage437, "cp850": charmap.CodePage850, "cp852": charmap.CodePage852, "cp855": charmap.CodePage855,
+	"cp860": charmap.CodePage860, "cp863": charmap.CodePage863, "cp865": charmap.CodePage865,
+	"iso-8859-1": charmap.ISO8859_1, "iso-8859-9": charmap.ISO8859_9,
 }
 
 func tablesSource() ([]byte, error) {

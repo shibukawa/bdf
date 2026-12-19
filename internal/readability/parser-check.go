@@ -1,10 +1,13 @@
+// Modified for bdf: the copy of dom, internal/dom (see
+// internal/readability/README.md).
+
 package readability
 
 import (
 	"math"
 	"strings"
 
-	"github.com/go-shiori/dom"
+	"github.com/shibukawa/bdf/internal/dom"
 	"github.com/shibukawa/bdf/internal/readability/internal/re2go"
 	"golang.org/x/net/html"
 )

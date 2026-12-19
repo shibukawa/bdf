@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"math"
 
-	"golang.org/x/text/encoding/japanese"
+	"github.com/shibukawa/bdf/internal/codepage"
 )
 
 // archive reads what an MFC CArchive wrote (MFC technical note TN002):
@@ -84,8 +84,6 @@ func (a *archive) skip(n int) {
 	}
 }
 
-var sjis = japanese.ShiftJIS.NewDecoder()
-
 // str reads a CString: a byte length (0xff: a 16-bit one follows, 0xffff:
 // a 32-bit one), in Shift_JIS; 0xfffe marks a UTF-16 string.
 func (a *archive) str() string {
@@ -121,11 +119,7 @@ func (a *archive) str() string {
 		}
 		return string(utf16Decode(u))
 	}
-	s, err := sjis.String(string(raw))
-	if err != nil {
-		return string(raw)
-	}
-	return s
+	return codepage.ShiftJIS.Decode(raw)
 }
 
 func utf16Decode(u []uint16) []rune {

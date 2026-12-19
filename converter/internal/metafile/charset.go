@@ -1,6 +1,6 @@
 package metafile
 
-import "github.com/shibukawa/bdf/converter/internal/codepage"
+import "github.com/shibukawa/bdf/internal/codepage"
 
 // decodeANSI decodes text of a GDI font charset, in its Windows code page.
 func decodeANSI(b []byte, charset byte) string {

@@ -33,7 +33,6 @@ import (
 	"github.com/shibukawa/bdf/internal/readability"
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
-	"golang.org/x/net/html/charset"
 )
 
 // View selections.
@@ -187,7 +186,7 @@ func ConvertBytes(data []byte, opts *Options) (*Result, error) {
 		}
 	}
 	// web pages come in every encoding: all of the Encoding Standard
-	doc, err := webdoc.Parse(data, contentType, charset.Lookup)
+	doc, err := webdoc.Parse(data, contentType, webdoc.AllCharsets)
 	if err != nil {
 		return nil, fmt.Errorf("html: %w", err)
 	}

@@ -10,19 +10,17 @@ import (
 	"unicode/utf8"
 
 	"github.com/shibukawa/bdf/converter/internal/music"
-	"golang.org/x/text/encoding"
-	"golang.org/x/text/encoding/charmap"
-	"golang.org/x/text/encoding/japanese"
+	"github.com/shibukawa/bdf/internal/codepage"
 )
 
 // decoder decodes the text of a file: UTF-8 as it is, and the other
 // strings in Shift_JIS when all of them are Shift_JIS, else Windows-1252.
 type decoder struct {
-	legacy encoding.Encoding
+	legacy *codepage.Encoding
 }
 
 func newDecoder(chunks []*chunk, info riffInfo) *decoder {
-	d := &decoder{legacy: japanese.ShiftJIS}
+	d := &decoder{legacy: codepage.ShiftJIS}
 	sjis := func(b []byte) bool {
 		b = dropNUL(b)
 		if utf8.Valid(b) {
@@ -45,23 +43,20 @@ func newDecoder(chunks []*chunk, info riffInfo) *decoder {
 		}
 	}
 	if !ok {
-		d.legacy = charmap.Windows1252
+		d.legacy = codepage.Windows1252
 	}
 	return d
 }
 
 // decodeSJIS decodes Shift_JIS, failing on bytes that are not.
 func decodeSJIS(b []byte) (string, bool) {
-	out, err := japanese.ShiftJIS.NewDecoder().Bytes(b)
-	if err != nil {
-		return "", false
-	}
-	for _, r := range string(out) {
+	out := codepage.ShiftJIS.Decode(b)
+	for _, r := range out {
 		if r == utf8.RuneError || r >= 0x80 && r < 0xA0 {
 			return "", false
 		}
 	}
-	return string(out), true
+	return out, true
 }
 
 func dropNUL(b []byte) []byte {
@@ -78,11 +73,10 @@ func (d *decoder) text(b []byte) string {
 	switch {
 	case utf8.Valid(b):
 		s = string(b)
-	case d.legacy == japanese.ShiftJIS:
+	case d.legacy == codepage.ShiftJIS:
 		s, _ = decodeSJIS(b)
 	default:
-		out, _ := d.legacy.NewDecoder().Bytes(b)
-		s = string(out)
+		s = d.legacy.Decode(b)
 	}
 	return strings.TrimPrefix(s, "\ufeff")
 }

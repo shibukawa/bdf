@@ -1,7 +1,6 @@
 package tag
 
 import (
-	"encoding/json"
 	"fmt"
 	"reflect"
 	"strconv"
@@ -127,6 +126,13 @@ func Items(v any) []any {
 	return nil
 }
 
+// number is a number as text, as json.Number (whose package this one does
+// not import: it would link encoding/json into the converters).
+type number interface {
+	Float64() (float64, error)
+	String() string
+}
+
 // Normalize returns data in the values that templates are filled with: the
 // numbers as float64, the lists as []any, the objects as map[string]any
 // with keys that are strings, whatever the decoder that read them made of
@@ -135,7 +141,7 @@ func Normalize(v any) any {
 	switch x := v.(type) {
 	case nil, bool, float64, string, time.Time:
 		return x
-	case json.Number:
+	case number: // json.Number, which a json.Decoder makes with UseNumber
 		if f, err := x.Float64(); err == nil {
 			return f
 		}

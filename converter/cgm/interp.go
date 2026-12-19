@@ -8,7 +8,7 @@ import (
 	"github.com/shibukawa/bdf"
 	"github.com/shibukawa/bdf/converter/internal/cad"
 	"github.com/shibukawa/bdf/converter/internal/canvas"
-	"golang.org/x/text/encoding"
+	"github.com/shibukawa/bdf/internal/codepage"
 )
 
 func itoa(v int) string { return strconv.Itoa(v) }
@@ -256,7 +256,7 @@ type interp struct {
 	// fonts measures text; fallback reads the strings that the character
 	// sets do not say are multibyte (nil: Latin-1)
 	fonts    *cad.Fonts
-	fallback encoding.Encoding
+	fallback *codepage.Encoding
 	// scan only collects the strings of text elements (strs)
 	scan bool
 	strs [][]byte

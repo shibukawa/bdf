@@ -172,7 +172,12 @@ func writeMeta(w *minijson.Writer, m *Meta) {
 			}
 			w.Key(name, f)
 			f = false
+			// DCValues has its own MarshalJSON, whose output a json.Encoder
+			// copies with <, > and & escaped even after SetEscapeHTML(false)
+			noHTML := w.NoHTML
+			w.NoHTML = false
 			v.write(w)
+			w.NoHTML = noHTML
 		}
 		w.Raw("}")
 	}
@@ -926,4 +931,74 @@ func readPart(d *minijson.Decoder, e *PartEntry) {
 			d.Skip()
 		}
 	}
+}
+
+// AppendJSON appends the JSON of a page to b, as json.Marshal writes it
+// (an error for a number JSON cannot hold).
+func (p *Page) AppendJSON(b []byte) ([]byte, error) {
+	w := &minijson.Writer{B: b}
+	writePage(w, p)
+	return w.B, w.Err
+}
+
+// AppendJSON appends the JSON of a view to b, as json.Marshal writes it
+// (an error for a number JSON cannot hold).
+func (v *View) AppendJSON(b []byte) ([]byte, error) {
+	w := &minijson.Writer{B: b}
+	writeView(w, v)
+	return w.B, w.Err
+}
+
+// AppendJSON appends the JSON of the search text to b, as json.Marshal
+// writes it, or with < > & as they are when escapeHTML is false (as a
+// json.Encoder after SetEscapeHTML(false)).
+func (st *SearchText) AppendJSON(b []byte, escapeHTML bool) []byte {
+	w := &minijson.Writer{B: b, NoHTML: !escapeHTML}
+	w.Raw(`{"meta":`)
+	writeMeta(w, &st.Meta)
+	w.Raw(`,"views":`)
+	if st.Views == nil {
+		w.Raw("null")
+	} else {
+		w.Raw("[")
+		for i := range st.Views {
+			v := &st.Views[i]
+			if i > 0 {
+				w.Raw(",")
+			}
+			w.Raw(`{"id":`)
+			w.String(v.ID)
+			w.Raw(`,"kind":`)
+			w.String(v.Kind)
+			if v.Title != "" {
+				w.Raw(`,"title":`)
+				w.String(v.Title)
+			}
+			w.Raw(`,"pages":`)
+			if v.Pages == nil {
+				w.Raw("null")
+			} else {
+				w.Raw("[")
+				for j, p := range v.Pages {
+					if j > 0 {
+						w.Raw(",")
+					}
+					w.Raw("{")
+					if p.Page != 0 {
+						w.Raw(`"page":`)
+						w.Int(int64(p.Page))
+						w.Raw(",")
+					}
+					w.Raw(`"text":`)
+					w.String(p.Text)
+					w.Raw("}")
+				}
+				w.Raw("]")
+			}
+			w.Raw("}")
+		}
+		w.Raw("]")
+	}
+	w.Raw("}")
+	return w.B
 }
