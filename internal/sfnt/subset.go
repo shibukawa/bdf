@@ -141,6 +141,7 @@ func (f *Font) Subset(gids []uint16) (*Font, map[uint16]uint16) {
 		}
 	}
 	offsets = append(offsets, uint32(len(newGlyf)))
+	newGlyf = nonEmptyGlyf(newGlyf)
 	useLong := len(newGlyf) >= 0x20000
 	var newLoca []byte
 	for _, o := range offsets {
@@ -196,6 +197,17 @@ func (f *Font) Subset(gids []uint16) (*Font, map[uint16]uint16) {
 	out.Tables["glyf"], out.Tables["loca"], out.Tables["head"] = newGlyf, newLoca, newHead
 	out.Tables["hmtx"], out.Tables["hhea"], out.Tables["maxp"] = newHmtx, newHhea, newMaxp
 	return out, remap
+}
+
+// nonEmptyGlyf returns glyf, or a single zero byte when no glyph has
+// outlines (the .notdef of some fonts, Liberation Serif among them, is
+// empty, so a subset of just spaces has none): browsers reject a font whose
+// glyf table is empty. loca still makes every glyph empty.
+func nonEmptyGlyf(glyf []byte) []byte {
+	if len(glyf) == 0 {
+		return []byte{0}
+	}
+	return glyf
 }
 
 // forComponents calls fn with the byte offset and glyph index of each

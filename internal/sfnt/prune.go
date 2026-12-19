@@ -89,6 +89,7 @@ func (f *Font) PruneGlyphs(keep map[uint16]bool) {
 		}
 	}
 	newOffsets[f.NumGlyphs] = uint32(len(newGlyf))
+	newGlyf = nonEmptyGlyf(newGlyf)
 	// Rewrite loca in the long format when needed, otherwise keep the short one.
 	useLong := long || len(newGlyf) >= 0x20000
 	var newLoca []byte

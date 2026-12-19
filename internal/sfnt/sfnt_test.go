@@ -319,3 +319,48 @@ func TestNoticesBounded(t *testing.T) {
 		t.Errorf("records that are read again and again: error %v", err)
 	}
 }
+
+// blankFont is a TrueType font of two glyphs, .notdef and a space, neither
+// with outlines (as in Liberation Serif).
+func blankFont() *Font {
+	head := make([]byte, 54)
+	binary.BigEndian.PutUint16(head[18:], 1000) // unitsPerEm
+	hhea := make([]byte, 36)
+	binary.BigEndian.PutUint16(hhea[34:], 2)
+	maxp := make([]byte, 6)
+	binary.BigEndian.PutUint32(maxp, 0x00005000)
+	binary.BigEndian.PutUint16(maxp[4:], 2)
+	return &Font{NumGlyphs: 2, UnitsPerEm: 1000, Advances: []uint16{500, 250},
+		Cmap: map[uint32]uint16{' ': 1},
+		Tables: map[string][]byte{"glyf": {}, "loca": make([]byte, 6), "head": head,
+			"hhea": hhea, "hmtx": words(500, 0, 250, 0), "maxp": maxp}}
+}
+
+// TestGlyfNeverEmpty subsets and prunes a font to glyphs without outlines:
+// the glyf table is not left empty, which browsers reject (#175).
+func TestGlyfNeverEmpty(t *testing.T) {
+	check := func(name string, f *Font) {
+		t.Helper()
+		if len(f.Tables["glyf"]) == 0 {
+			t.Fatalf("%s: glyf is empty", name)
+		}
+		sf, err := Parse(f.Rebuild(map[uint32]uint16{' ': 1}, FontInfo{Family: "Blank", Weight: 400}))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(sf.Tables["glyf"]) == 0 {
+			t.Fatalf("%s: rebuilt glyf is empty", name)
+		}
+		if sf.Cmap[' '] != 1 {
+			t.Fatalf("%s: cmap = %v", name, sf.Cmap)
+		}
+	}
+	sub, remap := blankFont().Subset([]uint16{1})
+	if sub == nil || remap[1] != 1 {
+		t.Fatalf("subset = %v, remap %v", sub, remap)
+	}
+	check("Subset", sub)
+	f := blankFont()
+	f.PruneGlyphs(map[uint16]bool{1: true})
+	check("PruneGlyphs", f)
+}
