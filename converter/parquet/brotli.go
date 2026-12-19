@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"sync"
 
-	brrr "github.com/molecule-man/go-brrr"
+	brrr "github.com/shibukawa/bdf/internal/brrr"
 )
 
 // brotliDecompress decompresses Brotli. The browser build leaves it out

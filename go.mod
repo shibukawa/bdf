@@ -6,7 +6,6 @@ require (
 	github.com/go-shiori/dom v0.0.0-20230515143342-73569d674e1c
 	github.com/itlightning/dateparse v0.2.1
 	github.com/klauspost/compress v1.20.3
-	github.com/molecule-man/go-brrr v1.3.0
 	github.com/shibukawa/popcornweb v0.6.0
 	github.com/shibukawa/tinybind-go v0.6.0
 	github.com/shibukawa/tinygodriver v1.3.8

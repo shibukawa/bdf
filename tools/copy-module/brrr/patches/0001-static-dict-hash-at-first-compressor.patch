@@ -1,0 +1,66 @@
+diff -ruN base/internal/encoder/compressor.go cur/internal/encoder/compressor.go
+--- base/internal/encoder/compressor.go
++++ cur/internal/encoder/compressor.go
+@@ -1,3 +1,6 @@
++// Modified for bdf: the hash table of the static dictionary is built by the
++// first NewCompressor, not at init (see internal/brrr/README.md).
++
+ // Compressor interface used by Writer to drive a brotli stream regardless of
+ // quality level. Each implementation owns its scratch buffers and pool
+ // lifecycle: acquisition is via the NewCompressor factory, return-to-pool is
+@@ -38,6 +41,7 @@
+ // configuring it from its pool. parallel lets q10 and q11 search matches,
+ // split blocks and cluster distances on worker goroutines.
+ func NewCompressor(quality, lgwin int, sizeHint uint, parallel bool) Compressor {
++	initStaticDictHash()
+ 	switch {
+ 	case quality >= 4:
+ 		e := poolEncoderSplit.Get().(*encoderSplit)
+diff -ruN base/internal/encoder/static_dict.go cur/internal/encoder/static_dict.go
+--- base/internal/encoder/static_dict.go
++++ cur/internal/encoder/static_dict.go
+@@ -1,8 +1,15 @@
++// Modified for bdf: the hash table of the static dictionary is built by the
++// first NewCompressor, not at init (see internal/brrr/README.md).
++
+ // Static dictionary search for the streaming encoder (quality >= 2).
+ 
+ package encoder
+ 
+-import "github.com/shibukawa/bdf/internal/brrr/internal/core"
++import (
++	"sync"
++
++	"github.com/shibukawa/bdf/internal/brrr/internal/core"
++)
+ 
+ // Packed transform IDs for omit-last-N transforms (N=0..9).
+ // Bits [cut*6 +: 6] hold the 6-bit base for transform N.
+@@ -14,15 +21,20 @@
+ // staticDictHashEntries packs (firstByte, length, wordIndex) for each hash
+ // bucket so a single load brings all three filter inputs into the same cache
+ // line. Layout: bits [0:8] firstByte, [8:16] length, [16:32] wordIndex.
+-// Built at startup from the unpacked arrays.
++// Built from the unpacked arrays by the first NewCompressor (bdf: not at
++// init, so that a program that only decompresses links neither).
+ var staticDictHashEntries [32768]uint32
+ 
+-func init() {
+-	for i := range staticDictHashEntries {
+-		staticDictHashEntries[i] = uint32(staticDictHashFirstBytes[i]) |
+-			uint32(staticDictHashLengths[i])<<8 |
+-			uint32(staticDictHashWords[i])<<16
+-	}
++var staticDictHashOnce sync.Once
++
++func initStaticDictHash() {
++	staticDictHashOnce.Do(func() {
++		for i := range staticDictHashEntries {
++			staticDictHashEntries[i] = uint32(staticDictHashFirstBytes[i]) |
++				uint32(staticDictHashLengths[i])<<8 |
++				uint32(staticDictHashWords[i])<<16
++		}
++	})
+ }
+ 
+ // hash14 computes a 14-bit hash from 4 bytes for dictionary hash table lookup.

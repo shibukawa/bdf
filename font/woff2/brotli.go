@@ -8,7 +8,7 @@ import (
 	"math/bits"
 	"sync"
 
-	brrr "github.com/molecule-man/go-brrr"
+	brrr "github.com/shibukawa/bdf/internal/brrr"
 )
 
 // Available reports whether the Brotli encoder is compiled in.

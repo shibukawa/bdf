@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"testing"
 
-	brrr "github.com/molecule-man/go-brrr"
+	brrr "github.com/shibukawa/bdf/internal/brrr"
 )
 
 func TestDecodeRoundTrip(t *testing.T) {
