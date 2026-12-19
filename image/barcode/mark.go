@@ -1,11 +1,13 @@
 package barcode
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
+	"strings"
 
 	"github.com/shibukawa/bdf"
+	"github.com/shibukawa/bdf/internal/minijson"
 )
 
 // Mark is what a BARCODE mark of a drawing says (bdf.MarkBarcode,
@@ -41,8 +43,99 @@ func (s *Symbol) Mark(x, y, w, h float32) string {
 	if m.Quiet < 0 {
 		m.Quiet = NoQuiet
 	}
-	b, _ := json.Marshal(m)
-	return string(b)
+	return string(m.json())
+}
+
+// json is the payload, as json.Marshal writes it (without its reflection).
+func (m *Mark) json() []byte {
+	w := &minijson.Writer{B: make([]byte, 0, 96+len(m.Text))}
+	w.Raw(`{"kind":`)
+	w.String(m.Kind)
+	w.Key("text", false)
+	w.String(m.Text)
+	if m.Level != "" {
+		w.Key("level", false)
+		w.String(m.Level)
+	}
+	if m.Quiet != 0 {
+		w.Key("quiet", false)
+		w.Int(int64(m.Quiet))
+	}
+	if m.NoText {
+		w.Key("noText", false)
+		w.Bool(true)
+	}
+	w.Raw(`,"box":[`)
+	for i, v := range m.Box {
+		if i > 0 {
+			w.Raw(",")
+		}
+		w.Float(float64(v), 32)
+	}
+	w.Raw("]}")
+	return w.B
+}
+
+// parse reads a payload as json.Unmarshal does.
+func (m *Mark) parse(b []byte) error {
+	d := minijson.NewDecoder(b)
+	d.Object("barcode.Mark", func(name string) error {
+		switch name := pickName(name, "kind", "text", "level", "quiet", "noText", "box"); name {
+		case "kind":
+			d.String(&m.Kind)
+		case "text":
+			d.String(&m.Text)
+		case "level":
+			d.String(&m.Level)
+		case "quiet":
+			n := int64(m.Quiet)
+			if d.Int(&n, strconv.IntSize, "int") == nil {
+				m.Quiet = int(n)
+			}
+		case "noText":
+			d.Bool(&m.NoText)
+		case "box":
+			if d.Null() {
+				break
+			}
+			n := 0
+			d.Array("[4]float32", func(i int) error {
+				if i < len(m.Box) {
+					f := float64(m.Box[i])
+					if d.Float(&f, 32, "float32") == nil {
+						m.Box[i] = float32(f)
+					}
+					n = i + 1
+				} else {
+					d.Skip()
+				}
+				return d.Err()
+			})
+			for ; n < len(m.Box) && d.Err() == nil; n++ {
+				m.Box[n] = 0
+			}
+		default:
+			d.Skip()
+		}
+		return d.Err()
+	})
+	return d.End()
+}
+
+// pickName matches a member's name as encoding/json: exactly, or else
+// without regard to case.
+func pickName(name string, names ...string) string {
+	for _, n := range names {
+		if name == n {
+			return n
+		}
+	}
+	for _, n := range names {
+		if strings.EqualFold(name, n) {
+			return n
+		}
+	}
+	return ""
 }
 
 // Fill draws the symbol in the box at (x, y) of the size w × h on an
@@ -59,7 +152,7 @@ func ParseMark(payload string) (*Mark, error) {
 		return nil, fmt.Errorf("barcode: a mark of %d bytes", len(payload))
 	}
 	var m Mark
-	if err := json.Unmarshal([]byte(payload), &m); err != nil {
+	if err := m.parse([]byte(payload)); err != nil {
 		return nil, fmt.Errorf("barcode: the mark: %w", err)
 	}
 	if Kind(m.Kind) == "" {

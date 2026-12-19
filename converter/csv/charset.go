@@ -7,12 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"golang.org/x/text/encoding"
-	"golang.org/x/text/encoding/charmap"
-	"golang.org/x/text/encoding/htmlindex"
-	"golang.org/x/text/encoding/japanese"
-	xunicode "golang.org/x/text/encoding/unicode"
-	"golang.org/x/text/encoding/unicode/utf32"
+	"github.com/shibukawa/bdf/converter/internal/codepage"
 )
 
 // The character encoding of a file is told by its byte order mark, when it
@@ -27,8 +22,8 @@ import (
 // charset is an encoding a file is read in.
 type charset struct {
 	name string
-	enc  encoding.Encoding // nil for UTF-8
-	bom  int               // length of the byte order mark
+	enc  *codepage.Encoding // nil for UTF-8
+	bom  int                // length of the byte order mark
 }
 
 var boms = []struct {
@@ -36,10 +31,10 @@ var boms = []struct {
 	cs   charset
 }{
 	{[]byte{0xEF, 0xBB, 0xBF}, charset{"UTF-8", nil, 3}},
-	{[]byte{0xFF, 0xFE, 0, 0}, charset{"UTF-32LE", utf32.UTF32(utf32.LittleEndian, utf32.IgnoreBOM), 4}},
-	{[]byte{0, 0, 0xFE, 0xFF}, charset{"UTF-32BE", utf32.UTF32(utf32.BigEndian, utf32.IgnoreBOM), 4}},
-	{[]byte{0xFF, 0xFE}, charset{"UTF-16LE", xunicode.UTF16(xunicode.LittleEndian, xunicode.IgnoreBOM), 2}},
-	{[]byte{0xFE, 0xFF}, charset{"UTF-16BE", xunicode.UTF16(xunicode.BigEndian, xunicode.IgnoreBOM), 2}},
+	{[]byte{0xFF, 0xFE, 0, 0}, charset{"UTF-32LE", codepage.UTF32LE, 4}},
+	{[]byte{0, 0, 0xFE, 0xFF}, charset{"UTF-32BE", codepage.UTF32BE, 4}},
+	{[]byte{0xFF, 0xFE}, charset{"UTF-16LE", codepage.UTF16LE, 2}},
+	{[]byte{0xFE, 0xFF}, charset{"UTF-16BE", codepage.UTF16BE, 2}},
 }
 
 // bomCharset returns the encoding a byte order mark tells.
@@ -58,11 +53,11 @@ func namedCharset(label string) (charset, error) {
 	if l, ok := charsetAliases[strings.ToLower(strings.TrimSpace(label))]; ok {
 		label = l
 	}
-	enc, err := htmlindex.Get(label)
-	if err != nil {
+	enc, ok := codepage.Lookup(label)
+	if !ok {
 		return charset{}, fmt.Errorf("unknown character encoding %q", label)
 	}
-	name, _ := htmlindex.Name(enc)
+	name := enc.Name
 	if name == "utf-8" {
 		return charset{name: "UTF-8"}, nil
 	}
@@ -94,22 +89,19 @@ func detectCharset(data []byte) charset {
 		return cs
 	}
 	if isISO2022JP(sample) {
-		return charset{name: "ISO-2022-JP", enc: japanese.ISO2022JP}
+		return charset{name: "ISO-2022-JP", enc: codepage.ISO2022JP}
 	}
 	if mostlyUTF8(data) {
 		return charset{name: "UTF-8"}
 	}
 	best, bestScore := charset{}, -1e9
 	for _, cs := range []charset{
-		{name: "Shift_JIS", enc: japanese.ShiftJIS},
-		{name: "EUC-JP", enc: japanese.EUCJP},
-		{name: "WINDOWS-1252", enc: charmap.Windows1252},
+		{name: "Shift_JIS", enc: codepage.ShiftJIS},
+		{name: "EUC-JP", enc: codepage.EUCJP},
+		{name: "WINDOWS-1252", enc: codepage.Windows1252},
 	} {
-		text, err := cs.enc.NewDecoder().Bytes(trimPartial(sample, len(data) > len(sample)))
-		if err != nil {
-			continue
-		}
-		if s := textScore(string(text), cs.name); s > bestScore {
+		text := cs.enc.Decode(trimPartial(sample, len(data) > len(sample)))
+		if s := textScore(text, cs.name); s > bestScore {
 			best, bestScore = cs, s
 		}
 	}
@@ -145,9 +137,9 @@ func utf16Guess(sample []byte) (charset, bool) {
 	}
 	switch {
 	case even >= max(2, n/50) && odd*10 <= even:
-		return charset{"UTF-16BE", xunicode.UTF16(xunicode.BigEndian, xunicode.IgnoreBOM), 0}, true
+		return charset{"UTF-16BE", codepage.UTF16BE, 0}, true
 	case odd >= max(2, n/50) && even*10 <= odd:
-		return charset{"UTF-16LE", xunicode.UTF16(xunicode.LittleEndian, xunicode.IgnoreBOM), 0}, true
+		return charset{"UTF-16LE", codepage.UTF16LE, 0}, true
 	}
 	return charset{}, false
 }
@@ -205,7 +197,6 @@ func mostlyUTF8(data []byte) bool {
 // characters read one by one.
 func textScore(text, name string) float64 {
 	total, n := 0.0, 0
-	enc := japanese.ShiftJIS.NewEncoder()
 	prevHigh := false
 	for _, r := range text {
 		if r < utf8.RuneSelf {
@@ -244,7 +235,7 @@ func textScore(text, name string) float64 {
 		case r >= 0xFF61 && r <= 0xFF9F:
 			total += 0.2 // half-width katakana
 		case unicode.Is(unicode.Han, r):
-			if b, err := enc.Bytes([]byte(string(r))); err == nil && len(b) == 2 && b[0] >= 0x88 && b[0] <= 0x98 {
+			if codepage.JISLevel1(r) {
 				total += 0.7 // JIS level 1
 			} else {
 				total += 0.1
@@ -267,9 +258,5 @@ func decode(data []byte, cs charset) string {
 		}
 		return strings.ToValidUTF8(string(data), "�")
 	}
-	out, err := cs.enc.NewDecoder().Bytes(data)
-	if err != nil {
-		return strings.ToValidUTF8(string(out), "�")
-	}
-	return string(out)
+	return cs.enc.Decode(data)
 }

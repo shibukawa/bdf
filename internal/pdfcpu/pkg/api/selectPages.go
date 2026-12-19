@@ -14,6 +14,9 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+// Modified for bdf: the expression of page selections is compiled when
+// first used, not at init (see internal/pdfcpu/README.md).
+
 package api
 
 import (
@@ -22,12 +25,14 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/shibukawa/bdf/internal/pdfcpu/pkg/pdfcpu/types"
 )
 
 var (
-	selectedPagesRegExp *regexp.Regexp
+	selectedPagesRegExp     *regexp.Regexp
+	selectedPagesRegExpOnce sync.Once
 )
 
 func setupRegExpForPageSelection() *regexp.Regexp {
@@ -37,10 +42,6 @@ func setupRegExpForPageSelection() *regexp.Regexp {
 	exp := "^" + e + "(," + e + ")*$"
 	re, _ := regexp.Compile(exp)
 	return re
-}
-
-func init() {
-	selectedPagesRegExp = setupRegExpForPageSelection()
 }
 
 // ParsePageSelection ensures a correct page selection expression.
@@ -62,6 +63,7 @@ func ParsePageSelection(s string) ([]string, error) {
 	// e.g. "!3,1-5" extracts pages 1-5 whereas "1-5,!3" extracts pages 1,2,4,5
 	//
 
+	selectedPagesRegExpOnce.Do(func() { selectedPagesRegExp = setupRegExpForPageSelection() })
 	if !selectedPagesRegExp.MatchString(s) {
 		return nil, fmt.Errorf("-pages \"%s\" => syntax error", s)
 	}

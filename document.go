@@ -2,7 +2,6 @@ package bdf
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/shibukawa/bdf/encoding/parquet"
@@ -13,6 +12,8 @@ import (
 	"sync"
 
 	"github.com/klauspost/compress/flate"
+
+	"github.com/shibukawa/bdf/internal/minijson"
 )
 
 // Part is a raw (uncompressed) part.
@@ -287,7 +288,7 @@ func sealStored(m *Manifest, data [][]byte, lock *Lock, level int) (*Manifest, [
 		e.Off = 0
 		e.Sealed = add(seal(a, data[i], e.H[:]))
 	}
-	mj, err := json.Marshal(m)
+	mj, err := marshalManifest(m)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -328,7 +329,7 @@ func (d *Document) WriteSplit(dir string) error {
 
 // writeSingle writes a manifest whose part offsets follow data, and data.
 func writeSingle(w io.Writer, m *Manifest, data [][]byte, flags uint16, level, minCompress int) error {
-	mj, err := json.Marshal(m)
+	mj, err := marshalManifest(m)
 	if err != nil {
 		return err
 	}
@@ -367,10 +368,11 @@ func writeSplit(dir string, m *Manifest, data [][]byte) error {
 	for i := range sm.Parts {
 		sm.Parts[i].Off = 0
 	}
-	mj, err := json.MarshalIndent(&sm, "", " ")
+	mj, err := marshalManifest(&sm)
 	if err != nil {
 		return err
 	}
+	mj = minijson.Indent(mj, "", " ")
 	if err := os.MkdirAll(filepath.Join(dir, "parts"), 0o755); err != nil {
 		return err
 	}
