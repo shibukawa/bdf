@@ -565,3 +565,61 @@ func TestBase128And255(t *testing.T) {
 		}
 	}
 }
+
+// blankSfnt is a TrueType font of two glyphs without outlines (.notdef and
+// a space, as a subset of Liberation Serif has them): its glyf is the one
+// byte sfnt's Subset writes, which loca leaves to no glyph.
+func blankSfnt() []byte {
+	head := make([]byte, 54)
+	binary.BigEndian.PutUint32(head[12:], 0x5f0f3cf5)
+	binary.BigEndian.PutUint16(head[18:], 1000)
+	hhea := make([]byte, 36)
+	binary.BigEndian.PutUint16(hhea[34:], 2)
+	maxp := []byte{0, 0, 0x50, 0, 0, 2}
+	tables := map[string][]byte{"glyf": {0}, "head": head, "hhea": hhea, "hmtx": {1, 0xf4, 0, 0, 0, 0xfa, 0, 0},
+		"loca": make([]byte, 6), "maxp": maxp}
+	tags := []string{"glyf", "head", "hhea", "hmtx", "loca", "maxp"}
+	out := binary.BigEndian.AppendUint32(nil, 0x00010000)
+	out = binary.BigEndian.AppendUint16(out, uint16(len(tags)))
+	out = append(out, make([]byte, 6)...)
+	off := 12 + 16*len(tags)
+	var body []byte
+	for _, tag := range tags {
+		out = append(out, tag...)
+		out = binary.BigEndian.AppendUint32(out, 0)
+		out = binary.BigEndian.AppendUint32(out, uint32(off+len(body)))
+		out = binary.BigEndian.AppendUint32(out, uint32(len(tables[tag])))
+		body = append(body, tables[tag]...)
+		for len(body)%4 != 0 {
+			body = append(body, 0)
+		}
+	}
+	return append(out, body...)
+}
+
+// TestEncodeKeepsGlyfOfNoOutlines stores the glyf of a font whose glyphs
+// have no outlines untransformed: the transform would have the decoder
+// rebuild a glyf of zero bytes, which browsers reject (#175).
+func TestEncodeKeepsGlyfOfNoOutlines(t *testing.T) {
+	if !Available() {
+		t.Skip("built without the Brotli encoder")
+	}
+	w, err := Encode(blankSfnt())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, tables, _, xform := decode(t, w)
+	if xform["glyf"] || xform["loca"] || !bytes.Equal(tables["glyf"], []byte{0}) || !bytes.Equal(tables["loca"], make([]byte, 6)) {
+		t.Fatalf("glyf %x, loca %x, transformed %v", tables["glyf"], tables["loca"], xform["glyf"])
+	}
+	font, err := Decode(w)
+	if err == ErrDecodeNotAvailable {
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := sfntTables(font)["glyf"]; len(g) == 0 {
+		t.Fatal("the decoded font has an empty glyf")
+	}
+}

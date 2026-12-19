@@ -230,6 +230,13 @@ func transformGlyf(glyf, loca []byte, numGlyphs int, longLoca bool) ([]byte, boo
 			bboxS = append(bboxS, d[2:10]...)
 		}
 	}
+	if len(flagS) == 0 && len(compS) == 0 {
+		// No glyph has outlines (a subset of just spaces of a font whose
+		// .notdef is empty): the decoder would rebuild a glyf table of zero
+		// bytes, which browsers reject. The glyf stored as it is keeps its
+		// byte (see sfnt's nonEmptyGlyf).
+		return nil, false
+	}
 	bbox := append(bboxBitmap, bboxS...)
 	out := make([]byte, 36)
 	var optionFlags uint16
